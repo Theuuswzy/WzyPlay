@@ -9,14 +9,13 @@
 
 **Loja Android independente, rápida e 100% em português.**
 
-[![Versão](https://img.shields.io/badge/Versão-v1.0.0-10B981?style=for-the-badge)](https://github.com/Theuuswzy/WzyPlay/releases/latest)
-[![Tamanho](https://img.shields.io/badge/APK-4.2%20MB-0F172A?style=for-the-badge)](https://github.com/Theuuswzy/WzyPlay/releases/download/v1.0.0/WzyPlay-1.0.0.apk)
+[![Versão](https://img.shields.io/badge/Versão-v1.1.0-10B981?style=for-the-badge)](https://github.com/Theuuswzy/WzyPlay/releases/latest)
 [![Android](https://img.shields.io/badge/Android-7.0%2B-0F172A?style=for-the-badge)](#instalação)
 [![Site](https://img.shields.io/badge/Site-wzyplay.pages.dev-10B981?style=for-the-badge)](https://wzyplay.pages.dev/)
 
 <br />
 
-**[Baixar WzyPlay v1.0.0 (APK)](https://github.com/Theuuswzy/WzyPlay/releases/download/v1.0.0/WzyPlay-1.0.0.apk)** · **[Site Oficial](https://wzyplay.pages.dev/)** · **[Política de Privacidade](https://wzyplay.pages.dev/privacy)**
+**[Baixar WzyPlay v1.1.0 (APK)](https://github.com/Theuuswzy/WzyPlay/releases/download/v1.1.0/WzyPlay-1.1.0.apk)** · **[Site Oficial](https://wzyplay.pages.dev/)** · **[Política de Privacidade](https://wzyplay.pages.dev/privacy)**
 
 </div>
 
@@ -45,7 +44,7 @@
 
 ## Instalação
 
-1. Baixe o [**WzyPlay-1.0.0.apk**](https://github.com/Theuuswzy/WzyPlay/releases/download/v1.0.0/WzyPlay-1.0.0.apk) (`4,22 MB` • assinado com chave permanente).
+1. Baixe o [**WzyPlay-1.1.0.apk**](https://github.com/Theuuswzy/WzyPlay/releases/download/v1.1.0/WzyPlay-1.1.0.apk) (assinado com chave permanente).
 2. Abra o arquivo no seu Android (`7.0` ou superior) e confirme a instalação.
 3. Pronto — as próximas versões serão avisadas e atualizadas automaticamente por dentro do app.
 
