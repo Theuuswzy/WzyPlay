@@ -102,6 +102,9 @@ fun BentoSettingsScreen(
     onOpenExtras: () -> Unit,
     onOpenReleases: () -> Unit,
     onOpenOnboarding: () -> Unit,
+    onOpenGuide: () -> Unit = {},
+    onBackupExport: () -> Unit = {},
+    onBackupRestore: () -> Unit = {},
     onOpenTracker: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     onChangeMaxConcurrent: (Int) -> Unit,
@@ -345,6 +348,16 @@ fun BentoSettingsScreen(
                         WzySounds.setEnabled(context, soundsOn)
                         if (soundsOn) WzySounds.pop()
                     }
+                    var vol by remember { mutableStateOf(WzySounds.getVolume(context)) }
+                    Text("Volume dos efeitos (${(vol * 100).toInt()}%)", color = p.muted, fontSize = 11.sp)
+                    Slider(
+                        value = vol,
+                        onValueChange = {
+                            vol = it
+                            WzySounds.setVolume(context, it)
+                        },
+                        valueRange = 0f..1f,
+                    )
                     Button(onClick = onOpenAi, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
                         Icon(Icons.Filled.AutoAwesome, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -834,6 +847,37 @@ fun BentoSettingsScreen(
         }
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { WzySounds.tap(); onBackupExport() },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Filled.CloudUpload, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Backup (.wzy)", fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = { WzySounds.tap(); onBackupRestore() },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Filled.CloudDownload, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Restaurar", fontSize = 12.sp)
+                }
+            }
+        }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(
+                    onClick = {
+                        WzySounds.tap()
+                        onOpenGuide()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Guia prático", color = p.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 TextButton(
                     onClick = {
                         WzySounds.tap()
@@ -841,7 +885,7 @@ fun BentoSettingsScreen(
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Histórico de versões", color = p.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Versões", color = p.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 TextButton(
                     onClick = {
@@ -850,7 +894,7 @@ fun BentoSettingsScreen(
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Rever guia inicial", color = p.muted, fontSize = 12.sp)
+                    Text("Guia inicial", color = p.muted, fontSize = 12.sp)
                 }
             }
         }

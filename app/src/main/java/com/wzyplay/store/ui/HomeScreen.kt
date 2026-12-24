@@ -135,6 +135,7 @@ fun ExpressiveHomeScreen(
     onOpenInstalledApp: (String) -> Unit,
     onOpenApp: (AppEntry) -> Unit,
     onRetryIndex: () -> Unit,
+    onDockVisibleChange: (Boolean) -> Unit = {},
 ) {
     val p = LocalWzyPalette.current
     var selectedCategory by remember { mutableStateOf("Início") }
@@ -176,11 +177,51 @@ fun ExpressiveHomeScreen(
 
     val featured = remember(apps) { apps.filter { it.featured }.ifEmpty { apps.take(5) }.take(5) }
     val recommended = remember(apps) { apps.take(14) }
+    val catCounts = remember(apps) {
+        apps.groupingBy { it.category.ifBlank { "Utilitários" } }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(10)
+    }
+    val topShelves = remember(apps, catCounts) {
+        catCounts.take(6).mapNotNull { entry ->
+            val list = apps.filter { it.category.equals(entry.key, ignoreCase = true) }
+                .sortedByDescending { it.stars }
+                .take(12)
+            if (list.size >= 3) entry.key to list else null
+        }
+    }
+    val mostPopular = remember(apps) {
+        apps.filter { it.stars > 0 }.sortedByDescending { it.stars }.take(12)
+    }
+    val hiddenGems = remember(apps) {
+        apps.filter { it.stars in 1..250 && it.downloadUrl.isNotBlank() }
+            .sortedBy { it.stars }
+            .take(9)
+    }
     val cardTints = if (isLightTheme) PastelCardColorsLight else RichCardColorsDark
     val heroTints = if (isLightTheme) PastelCardColorsLight else HeroBannerColorsDark
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val showScrollTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
+
+    // Auto-hide bottom dock on scroll down, show on scroll up or top
+    var prevIndex by remember { mutableStateOf(0) }
+    var prevOffset by remember { mutableStateOf(0) }
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        val curIdx = listState.firstVisibleItemIndex
+        val curOff = listState.firstVisibleItemScrollOffset
+        if (curIdx == 0 && curOff < 40) {
+            onDockVisibleChange(true)
+        } else if (curIdx > prevIndex || (curIdx == prevIndex && curOff > prevOffset + 24)) {
+            onDockVisibleChange(false)
+        } else if (curIdx < prevIndex || (curIdx == prevIndex && curOff < prevOffset - 24)) {
+            onDockVisibleChange(true)
+        }
+        prevIndex = curIdx
+        prevOffset = curOff
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
     PullToRefreshBox(
@@ -697,37 +738,96 @@ fun ExpressiveHomeScreen(
                 }
             }
 
-            // 7. "Novos e atualizados" list with direct download button
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Novos e atualizados", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = p.primary, modifier = Modifier.clickable(onClick = onOpenSearch))
+            // 7. "Novos e atualizados" horizontal icon shelf
+            if (sortedApps.isNotEmpty()) {
+                item {
+                    HorizontalAppIconShelf(
+                        title = "Novos e atualizados",
+                        apps = sortedApps.take(14),
+                        installed = installed,
+                        onSeeAll = onOpenSearch,
+                        onOpenApp = onOpenApp,
+                    )
                 }
             }
 
-            val homeVisible = sortedApps.take(visibleLimit)
-            if (homeVisible.isEmpty()) {
-                item { HomeSkeletonCards() }
-            } else {
-                itemsIndexed(homeVisible, key = { _, it -> "home_${it.id}_${it.name}" }) { idx, app ->
-                    val appKey = app.id.ifBlank { app.name }
-                    val activeDl = activeDownloads.firstOrNull { it.appId == appKey }
-                    SwipeableCategoryAppRow(
-                        app = app,
-                        compact = compactMode,
-                        isInstalled = installed.containsKey(app.packageName),
-                        isFavorite = favorites.contains(appKey),
-                        downloadProgress = activeDl?.progress,
-                        cardShape = groupedCardShape(idx, homeVisible.size),
-                        onQuickDownload = { onQuickDownload(app) },
-                        onToggleFavorite = { onToggleFavorite(app) },
-                        onOpenInstalled = { onOpenInstalledApp(app.packageName) },
-                        onClick = { onOpenApp(app) },
-                        modifier = Modifier.animateItem(),
+            // 8. "Navegar por categoria" square category cards with counts
+            if (catCounts.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            Text("Navegar por categoria", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                            Text("Deslize os cartões e toque em um para filtrar", color = p.muted, fontSize = 12.sp)
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            itemsIndexed(catCounts) { idx, entry ->
+                                val (catIcon, catColor) = categoryVisual(entry.key, idx)
+                                Surface(
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = p.surface,
+                                    border = BorderStroke(1.dp, p.border),
+                                    modifier = Modifier.width(114.dp).clickable {
+                                        WzySounds.tap()
+                                        selectedCategory = entry.key
+                                    },
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Surface(color = catColor.copy(alpha = 0.22f), shape = RoundedCornerShape(18.dp)) {
+                                            Icon(catIcon, null, tint = catColor, modifier = Modifier.padding(14.dp).size(26.dp))
+                                        }
+                                        Text(entry.key, color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${entry.value} apps", color = p.muted, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 9. "Melhores em [Categoria]" horizontal shelves
+            topShelves.forEach { (catName, shelfApps) ->
+                item(key = "shelf_$catName") {
+                    HorizontalAppIconShelf(
+                        title = "Melhores em $catName",
+                        apps = shelfApps,
+                        installed = installed,
+                        onSeeAll = {
+                            WzySounds.tap()
+                            selectedCategory = catName
+                        },
+                        onOpenApp = onOpenApp,
+                    )
+                }
+            }
+
+            // 10. "Mais populares" numbered multi-column ranking (by GitHub stars)
+            if (mostPopular.size >= 3) {
+                item(key = "ranking_popular") {
+                    NumberedRankingShelf(
+                        title = "Mais populares",
+                        subtitle = "Mais favoritados com estrela no GitHub",
+                        apps = mostPopular,
+                        onOpenApp = onOpenApp,
+                    )
+                }
+            }
+
+            // 11. "Joias escondidas" numbered multi-column ranking (fewer stars, verified APKs)
+            if (hiddenGems.size >= 3) {
+                item(key = "ranking_gems") {
+                    NumberedRankingShelf(
+                        title = "Joias escondidas",
+                        subtitle = "Menos estrelas, mas valem muito a pena",
+                        apps = hiddenGems,
+                        onOpenApp = onOpenApp,
                     )
                 }
             }
@@ -1063,4 +1163,141 @@ private fun HomeAppIcon(app: AppEntry, size: Int) {
             )
         }
     }
+}
+
+@Composable
+private fun HorizontalAppIconShelf(
+    title: String,
+    apps: List<AppEntry>,
+    installed: Map<String, InstalledAppInfo>,
+    onSeeAll: () -> Unit,
+    onOpenApp: (AppEntry) -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Surface(
+                shape = CircleShape,
+                color = p.surfaceHigh,
+                modifier = Modifier.size(34.dp).clickable(onClick = onSeeAll),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Ver todos", tint = p.text, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(apps, key = { "${title}_${it.id}_${it.name}" }) { app ->
+                val isInst = installed.containsKey(app.packageName)
+                Column(
+                    modifier = Modifier.width(84.dp).clickable { onOpenApp(app) },
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(modifier = Modifier.size(80.dp)) {
+                        HomeAppIcon(app = app, size = 80)
+                        if (isInst) {
+                            Surface(
+                                shape = CircleShape,
+                                color = p.bg,
+                                border = BorderStroke(1.5.dp, p.primary),
+                                modifier = Modifier.align(Alignment.BottomEnd).size(22.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.Check, null, tint = p.primary, modifier = Modifier.size(13.dp))
+                                }
+                            }
+                        }
+                    }
+                    Text(app.name, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(app.category, color = p.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NumberedRankingShelf(
+    title: String,
+    subtitle: String,
+    apps: List<AppEntry>,
+    onOpenApp: (AppEntry) -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    val columns = remember(apps) { apps.chunked(3) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text(title, color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+            Text(subtitle, color = p.muted, fontSize = 12.sp)
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            itemsIndexed(columns) { colIdx, colApps ->
+                Column(
+                    modifier = Modifier.width(276.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    colApps.forEachIndexed { rowIdx, app ->
+                        val rank = colIdx * 3 + rowIdx + 1
+                        val starTxt = when {
+                            app.stars >= 1000 -> "%.1fk".format(app.stars / 1000.0).replace(".0k", "k")
+                            else -> app.stars.toString()
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenApp(app) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                rank.toString(),
+                                color = p.muted,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 18.sp,
+                                modifier = Modifier.width(24.dp),
+                            )
+                            HomeAppIcon(app = app, size = 48)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(app.name, color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("★ $starTxt • ${app.category}", color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun categoryVisual(category: String, idx: Int): Pair<androidx.compose.ui.graphics.vector.ImageVector, Color> {
+    val lower = category.lowercase()
+    val icon = when {
+        "mídia" in lower || "vídeo" in lower -> Icons.Filled.Movie
+        "músic" in lower || "áudio" in lower -> Icons.Filled.MusicNote
+        "jogo" in lower || "game" in lower -> Icons.Filled.SportsEsports
+        "privac" in lower || "segur" in lower -> Icons.Filled.Shield
+        "leitura" in lower || "livro" in lower || "mang" in lower -> Icons.Filled.MenuBook
+        "dev" in lower || "código" in lower -> Icons.Filled.Code
+        "social" in lower || "chat" in lower -> Icons.Filled.Forum
+        "internet" in lower || "naveg" in lower -> Icons.Filled.Public
+        else -> Icons.Filled.Build
+    }
+    val palette = listOf(
+        Color(0xFFD99B26),
+        Color(0xFFE07A3F),
+        Color(0xFFD9468F),
+        Color(0xFF2FA4A9),
+        Color(0xFF6366F1),
+        Color(0xFF10B981),
+    )
+    return icon to palette[idx % palette.size]
 }

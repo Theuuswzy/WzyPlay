@@ -40,6 +40,7 @@ fun AboutWzyScreen(
     showBackButton: Boolean = true,
     onSupportAd: ((String) -> Unit) -> Unit,
     onOpenReleases: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     onOpenGuardian: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenWrapped: () -> Unit = {},
@@ -75,6 +76,9 @@ fun AboutWzyScreen(
                     }
                 }
                 Text("Sobre o WzyPlay", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { WzySounds.tap(); onOpenGuide() }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Filled.MenuBook, contentDescription = "Guia prático", tint = p.primary)
+                }
                 IconButton(onClick = { WzySounds.tap(); onOpenGuardian() }, modifier = Modifier.size(38.dp)) {
                     Icon(Icons.Filled.GppGood, contentDescription = "Guardian", tint = Color(0xFFFF6B8B))
                 }

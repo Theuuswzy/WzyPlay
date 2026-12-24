@@ -18,13 +18,29 @@ object WzySounds {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private const val SAMPLE_RATE = 22050
     private const val PREF_KEY = "ui_sounds_enabled"
+    private const val VOL_KEY = "ui_sounds_volume"
 
     @Volatile
     private var enabled: Boolean = true
 
+    @Volatile
+    private var volume: Float = 0.7f
+
     fun init(context: Context) {
-        enabled = context.getSharedPreferences("wzyplay_prefs", Context.MODE_PRIVATE)
-            .getBoolean(PREF_KEY, true)
+        val sp = context.getSharedPreferences("wzyplay_prefs", Context.MODE_PRIVATE)
+        enabled = sp.getBoolean(PREF_KEY, true)
+        volume = sp.getFloat(VOL_KEY, 0.7f).coerceIn(0f, 1f)
+    }
+
+    fun getVolume(context: Context): Float {
+        init(context)
+        return volume
+    }
+
+    fun setVolume(context: Context, v: Float) {
+        volume = v.coerceIn(0f, 1f)
+        context.getSharedPreferences("wzyplay_prefs", Context.MODE_PRIVATE)
+            .edit().putFloat(VOL_KEY, volume).apply()
     }
 
     fun isEnabled(context: Context): Boolean {
@@ -64,7 +80,7 @@ object WzySounds {
                 for (i in 0 until count) {
                     val t = i.toDouble() / SAMPLE_RATE
                     val env = exp(-t * 55.0)
-                    val s = sin(2.0 * PI * freqHz * t) * env * gain
+                    val s = sin(2.0 * PI * freqHz * t) * env * gain * volume
                     samples[i] = (s * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
                 }
                 emitPcm(samples)

@@ -25,12 +25,18 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -68,6 +74,7 @@ import com.wzyplay.store.platform.ApkInstaller
 import com.wzyplay.store.platform.BundleInstaller
 import com.wzyplay.store.platform.CacheSweep
 import com.wzyplay.store.platform.DownloadQueueGate
+import com.wzyplay.store.platform.ProfileBackupManager
 import com.wzyplay.store.platform.RangeApkProbe
 import com.wzyplay.store.platform.UnitySupport
 import com.wzyplay.store.platform.UpdateScheduler
@@ -156,6 +163,10 @@ fun WzyPlayApp(
     var showWrappedScreen by remember { mutableStateOf(false) }
     var showExtrasScreen by remember { mutableStateOf(false) }
     var showReleasesScreen by remember { mutableStateOf(false) }
+    var showGuideScreen by remember { mutableStateOf(false) }
+    var dockVisible by remember { mutableStateOf(true) }
+    var aiOffsetX by remember { mutableStateOf(0f) }
+    var aiOffsetY by remember { mutableStateOf(0f) }
     var bestGameScore by remember { mutableStateOf(prefs.getMiniGameBest()) }
     var adsWatched by remember { mutableStateOf(prefs.getAdsWatched()) }
     var showDownloadsSheet by remember { mutableStateOf(false) }
@@ -173,6 +184,33 @@ fun WzyPlayApp(
     val activeJobs = remember { mutableMapOf<String, Job>() }
     val downloadGate = remember { DownloadQueueGate(prefs.getMaxConcurrentDownloads()) }
     var dismissedNotice by remember { mutableStateOf(prefs.getDismissedAnnouncement()) }
+
+    val backupRestorePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val raw = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                }
+                if (!raw.isNullOrBlank()) {
+                    ProfileBackupManager.restoreFromText(context, raw).onSuccess {
+                        favorites = prefs.getFavorites()
+                        compactMode = prefs.isCompactMode()
+                        wifiOnly = prefs.isWifiOnly()
+                        modernLayout = prefs.isModernLayout()
+                        performanceMode = prefs.isPerformanceMode()
+                        bestGameScore = prefs.getMiniGameBest()
+                        onChangeTheme(prefs.getThemeMode())
+                        onChangeAccent(prefs.getAccentPreset())
+                        WzySounds.success()
+                    }
+                }
+            }
+        }
+    }
 
     val localApkPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -364,7 +402,7 @@ fun WzyPlayApp(
     }
 
     // Native Android Back gesture support
-    BackHandler(enabled = selectedApp != null || showAiScreen || showGuardianScreen || showAboutScreen || showSweepScreen || showWrappedScreen || showExtrasScreen || showReleasesScreen || activeTab != StoreTab.HOME) {
+    BackHandler(enabled = selectedApp != null || showAiScreen || showGuardianScreen || showAboutScreen || showSweepScreen || showWrappedScreen || showExtrasScreen || showReleasesScreen || showGuideScreen || activeTab != StoreTab.HOME) {
         WzySounds.tap()
         when {
             selectedApp != null -> selectedApp = null
@@ -375,7 +413,11 @@ fun WzyPlayApp(
             showWrappedScreen -> showWrappedScreen = false
             showExtrasScreen -> showExtrasScreen = false
             showReleasesScreen -> showReleasesScreen = false
-            activeTab != StoreTab.HOME -> activeTab = StoreTab.HOME
+            showGuideScreen -> showGuideScreen = false
+            activeTab != StoreTab.HOME -> {
+                dockVisible = true
+                activeTab = StoreTab.HOME
+            }
         }
     }
 
@@ -559,6 +601,7 @@ fun WzyPlayApp(
                 onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = { refresh(force = true) },
+                onDockVisibleChange = { dockVisible = it },
             )
             StoreTab.PC -> ExpressiveHomeScreen(
                 apps = pcCatalog,
@@ -642,6 +685,7 @@ fun WzyPlayApp(
                     }
                 },
                 onOpenReleases = { showReleasesScreen = true },
+                onOpenGuide = { showGuideScreen = true },
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenWrapped = { showWrappedScreen = true },
@@ -828,6 +872,9 @@ fun WzyPlayApp(
                 onOpenExtras = { showExtrasScreen = true },
                 onOpenReleases = { showReleasesScreen = true },
                 onOpenOnboarding = { showOnboarding = true },
+                onOpenGuide = { showGuideScreen = true },
+                onBackupExport = { ProfileBackupManager.exportAndShare(context) },
+                onBackupRestore = { runCatching { backupRestorePicker.launch(arrayOf("*/*")) } },
                 onOpenTracker = { activeTab = StoreTab.UPDATES },
                 onBack = { activeTab = StoreTab.HOME },
                 onChangeMaxConcurrent = { limit ->
@@ -861,36 +908,52 @@ fun WzyPlayApp(
         }
         }
 
-        // Floating AI Sparkle Button (Estrela da IA)
+        // Draggable Floating AI Sparkle Button (Estrela da IA)
         if (aiStarEnabled) {
             Surface(
-                shape = CircleShape,
+                shape = RoundedCornerShape(16.dp),
                 color = p.primary,
                 shadowElevation = 8.dp,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(end = 18.dp, bottom = 86.dp)
-                    .size(50.dp)
-                    .clickable { showAiScreen = true },
+                    .padding(end = 18.dp, bottom = 92.dp)
+                    .offset { IntOffset(aiOffsetX.roundToInt(), aiOffsetY.roundToInt()) }
+                    .size(48.dp)
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            aiOffsetX = (aiOffsetX + dragAmount.x).coerceIn(-650f, 30f)
+                            aiOffsetY = (aiOffsetY + dragAmount.y).coerceIn(-900f, 60f)
+                        }
+                    }
+                    .clickable {
+                        WzySounds.pop()
+                        showAiScreen = true
+                    },
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = "WzyPlay IA", tint = p.onPrimary, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = "WzyPlay IA", tint = p.onPrimary, modifier = Modifier.size(22.dp))
                 }
             }
         }
 
-        // Floating Pill vs Classic Navigation Bar
+        // Auto-hiding Floating Pill vs Classic Navigation Bar
         if (pillBarStyle) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = p.surface,
-                border = BorderStroke(1.dp, p.border),
-                shadowElevation = 10.dp,
+            AnimatedVisibility(
+                visible = dockVisible || activeTab != StoreTab.HOME,
+                enter = slideInVertically(tween(220)) { it } + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(bottom = 14.dp),
+            ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = p.surface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, p.border),
+                shadowElevation = 10.dp,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = (8 * barScale).dp, vertical = (6 * barScale).dp),
@@ -966,6 +1029,7 @@ fun WzyPlayApp(
                     }
                 }
             }
+            }
         } else {
             NavigationBar(
                 containerColor = p.surface,
@@ -1009,6 +1073,7 @@ fun WzyPlayApp(
                     }
                 },
                 onOpenReleases = { showReleasesScreen = true },
+                onOpenGuide = { showGuideScreen = true },
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenSettings = {
                     showAboutScreen = false
@@ -1095,6 +1160,29 @@ fun WzyPlayApp(
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 },
                 onBack = { showExtrasScreen = false },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showGuideScreen,
+            enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(160)),
+        ) {
+            GuideScreen(
+                onNavigateAction = { id ->
+                    showGuideScreen = false
+                    when (id) {
+                        "home" -> activeTab = StoreTab.HOME
+                        "ai" -> showAiScreen = true
+                        "downloads" -> showDownloadsSheet = true
+                        "releases" -> showReleasesScreen = true
+                        "guardian" -> showGuardianScreen = true
+                        "sweep" -> showSweepScreen = true
+                        "settings" -> activeTab = StoreTab.CONFIG
+                        "wrapped" -> showWrappedScreen = true
+                    }
+                },
+                onBack = { showGuideScreen = false },
             )
         }
 
