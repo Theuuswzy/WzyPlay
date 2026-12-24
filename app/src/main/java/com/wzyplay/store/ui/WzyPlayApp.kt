@@ -1,8 +1,14 @@
 package com.wzyplay.store.ui
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,6 +67,7 @@ import com.wzyplay.store.platform.CacheSweep
 import com.wzyplay.store.platform.UnitySupport
 import com.wzyplay.store.platform.UpdateScheduler
 import com.wzyplay.store.platform.VirusTotalClient
+import com.wzyplay.store.platform.WzyDownloadNotifier
 import com.wzyplay.store.platform.WzySounds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -177,18 +184,21 @@ fun WzyPlayApp(
                         fileName = resolved.fileName,
                         wifiOnly = wifiOnly,
                         onProgress = { prog ->
+                            WzyDownloadNotifier.showProgress(context, key, app.name, prog)
                             activeDownloads = activeDownloads.map {
                                 if (it.appId == key) it.copy(fileName = resolved.fileName, progress = prog, status = "Baixando") else it
                             }
                         },
                     ).onSuccess { dl ->
                         WzySounds.success()
+                        WzyDownloadNotifier.showComplete(context, key, app.name)
                         activeDownloads = activeDownloads.filterNot { it.appId == key }
                         history = prefs.addHistory(
                             DownloadRecord(key, app.name, resolved.versionName, resolved.fileName, dl.sha256, System.currentTimeMillis()),
                         )
                         BundleInstaller.installPackageOrBundle(context, dl.file)
                     }.onFailure { err ->
+                        WzyDownloadNotifier.dismiss(context, key)
                         activeDownloads = activeDownloads.map {
                             if (it.appId == key) it.copy(status = err.message ?: "Erro") else it
                         }
@@ -305,6 +315,42 @@ fun WzyPlayApp(
         if (selectedApp != null) lastSelectedApp = selectedApp
     }
 
+    // Real-time package install/uninstall detection
+    DisposableEffect(context, apps) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (apps.isNotEmpty()) {
+                    installed = repo.getInstalledAppsMap(apps.map { it.packageName })
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(receiver, filter)
+            }
+        }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    fun openInstalledPackage(pkg: String) {
+        if (pkg.isBlank()) return
+        runCatching {
+            context.packageManager.getLaunchIntentForPackage(pkg)?.let { intent ->
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }
+        }
+    }
+
     // Native Android Back gesture support
     BackHandler(enabled = selectedApp != null || showAiScreen || showGuardianScreen || showAboutScreen || activeTab != StoreTab.HOME) {
         WzySounds.tap()
@@ -376,6 +422,7 @@ fun WzyPlayApp(
                 indexError = indexError,
                 favorites = favorites,
                 installed = installed,
+                activeDownloads = activeDownloads,
                 updatesCount = updatesCount,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
@@ -389,6 +436,7 @@ fun WzyPlayApp(
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) }
                 },
                 onQuickDownload = { startQuickDownload(it) },
+                onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = { refresh(force = true) },
             )
@@ -404,6 +452,7 @@ fun WzyPlayApp(
                 indexError = null,
                 favorites = favorites,
                 installed = installed,
+                activeDownloads = activeDownloads,
                 updatesCount = 0,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
@@ -415,6 +464,7 @@ fun WzyPlayApp(
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
+                onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = {},
             )
@@ -430,6 +480,7 @@ fun WzyPlayApp(
                 indexError = null,
                 favorites = favorites,
                 installed = installed,
+                activeDownloads = activeDownloads,
                 updatesCount = 0,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
@@ -441,6 +492,7 @@ fun WzyPlayApp(
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
+                onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = {},
             )
@@ -456,6 +508,7 @@ fun WzyPlayApp(
                 indexError = null,
                 favorites = favorites,
                 installed = installed,
+                activeDownloads = activeDownloads,
                 updatesCount = 0,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
@@ -467,6 +520,7 @@ fun WzyPlayApp(
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
+                onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = {},
             )
@@ -482,6 +536,7 @@ fun WzyPlayApp(
                 indexError = null,
                 favorites = favorites,
                 installed = installed,
+                activeDownloads = activeDownloads,
                 updatesCount = 0,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
@@ -493,6 +548,7 @@ fun WzyPlayApp(
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
+                onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = {},
             )
@@ -526,6 +582,7 @@ fun WzyPlayApp(
                     }
                 },
                 onRemoveTracked = { id -> trackedApps = trackedStore.remove(id) },
+                onUpdateAll = { outdated -> outdated.forEach { startQuickDownload(it) } },
                 onOpenApp = { selectedApp = it },
                 onRefresh = { refresh(force = true) },
             )
@@ -1097,16 +1154,7 @@ private fun DiscoverScreen(
     val cats = listOf("Todos", "Mídia", "Utilitários", "Jogos", "Internet", "Privacidade", "Leitura", "Dev")
 
     val localFiltered = remember(localApps, query, category) {
-        val q = query.trim().lowercase()
-        localApps.filter { app ->
-            val matchCat = category == "Todos" || app.category.equals(category, ignoreCase = true)
-            val matchQ = q.isEmpty() ||
-                app.name.lowercase().contains(q) ||
-                app.description.lowercase().contains(q) ||
-                app.author.lowercase().contains(q) ||
-                app.packageName.lowercase().contains(q)
-            matchCat && matchQ
-        }
+        rankSearchResults(localApps, query, category)
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1115,8 +1163,15 @@ private fun DiscoverScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                placeholder = { Text("Buscar centenas de apps no GitHub...") },
+                placeholder = { Text("Buscar por nome, categoria ou autor...") },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Limpar")
+                        }
+                    }
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.weight(1f),
@@ -1199,11 +1254,19 @@ private fun InstalledAppsScreen(
     history: List<DownloadRecord>,
     onAddTrackedUrl: (String) -> Result<AppEntry>,
     onRemoveTracked: (String) -> Unit,
+    onUpdateAll: (List<AppEntry>) -> Unit,
     onOpenApp: (AppEntry) -> Unit,
     onRefresh: () -> Unit,
 ) {
     val p = LocalWzyPalette.current
     val matched = remember(apps, installed) { apps.filter { installed.containsKey(it.packageName) } }
+    val outdatedApps = remember(matched, installed, latestVersions) {
+        matched.filter { app ->
+            val inst = installed[app.packageName] ?: return@filter false
+            val available = latestVersions[app.id.ifBlank { app.packageName }] ?: app.displayVersion
+            isNewerVersion(inst.versionName, available)
+        }
+    }
     var trackInput by remember { mutableStateOf("") }
     var trackMsg by remember { mutableStateOf<String?>(null) }
 
@@ -1272,7 +1335,21 @@ private fun InstalledAppsScreen(
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Apps instalados (${matched.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                TextButton(onClick = onRefresh) { Text("Verificar", color = p.primary) }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (outdatedApps.isNotEmpty()) {
+                        FilledTonalButton(
+                            onClick = {
+                                WzySounds.tap()
+                                onUpdateAll(outdatedApps)
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            Text("Atualizar todos (${outdatedApps.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    TextButton(onClick = onRefresh) { Text("Verificar", color = p.primary) }
+                }
             }
         }
 
@@ -1835,8 +1912,12 @@ private fun AppDetailScreen(
                                     url = target.downloadUrl,
                                     fileName = target.fileName,
                                     wifiOnly = LocalPrefs(context).isWifiOnly(),
-                                    onProgress = { progress = it },
+                                    onProgress = { prog ->
+                                        progress = prog
+                                        WzyDownloadNotifier.showProgress(context, app.id.ifBlank { app.name }, app.name, prog)
+                                    },
                                 ).onSuccess { dl ->
+                                    WzyDownloadNotifier.showComplete(context, app.id.ifBlank { app.name }, app.name)
                                     lastSha256 = dl.sha256
                                     ApkInspector.inspect(context, dl.file)
                                         .onSuccess { inspection = it }
@@ -1854,6 +1935,7 @@ private fun AppDetailScreen(
                                     BundleInstaller.installPackageOrBundle(context, dl.file)
                                         .onFailure { statusText = "Erro ao abrir instalador: ${it.message}" }
                                 }.onFailure { err ->
+                                    WzyDownloadNotifier.dismiss(context, app.id.ifBlank { app.name })
                                     statusText = err.message ?: "Falha no download."
                                 }
                                 downloading = false
@@ -1872,6 +1954,45 @@ private fun AppDetailScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                         )
+                    }
+
+                    if (installedInfo != null && app.packageName.isNotBlank()) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    WzySounds.tap()
+                                    runCatching {
+                                        context.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
+                                            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            context.startActivity(it)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Abrir", fontWeight = FontWeight.SemiBold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    WzySounds.tap()
+                                    runCatching {
+                                        val uninstallIntent = Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(uninstallIntent)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Icon(Icons.Filled.Delete, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Desinstalar", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
 
                     if (downloading) {
@@ -1904,9 +2025,23 @@ private fun AppDetailScreen(
                         }
                     }
                     lastSha256?.let { hash ->
+                        var copiedSha by remember(hash) { mutableStateOf(false) }
                         Surface(shape = RoundedCornerShape(12.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("SHA-256", color = p.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("SHA-256", color = p.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    TextButton(
+                                        onClick = {
+                                            WzySounds.tap()
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(ClipData.newPlainText("SHA-256", hash))
+                                            copiedSha = true
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    ) {
+                                        Text(if (copiedSha) "Copiado!" else "Copiar", fontSize = 11.sp, color = p.primary)
+                                    }
+                                }
                                 Text(hash, color = p.muted, fontSize = 11.sp)
                                 OutlinedButton(
                                     enabled = !vtChecking,

@@ -148,3 +148,36 @@ fun isNewerVersion(installed: String, available: String): Boolean {
     }
     return false
 }
+
+private val DIACRITICS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
+
+fun normalizeSearch(text: String): String {
+    val norm = java.text.Normalizer.normalize(text.trim().lowercase(), java.text.Normalizer.Form.NFD)
+    return DIACRITICS_REGEX.replace(norm, "")
+}
+
+fun rankSearchResults(apps: List<AppEntry>, rawQuery: String, category: String = "Todos"): List<AppEntry> {
+    val q = normalizeSearch(rawQuery)
+    val catNorm = normalizeSearch(category)
+    val base = apps.filter { app ->
+        category == "Todos" || normalizeSearch(app.category) == catNorm
+    }
+    if (q.isEmpty()) return base
+    return base.mapNotNull { app ->
+        val name = normalizeSearch(app.name)
+        val author = normalizeSearch(app.author)
+        val cat = normalizeSearch(app.category)
+        val desc = normalizeSearch(app.description)
+        val pkg = normalizeSearch(app.packageName)
+        val score = when {
+            name == q -> 100
+            name.startsWith(q) -> 85
+            name.contains(q) -> 70
+            cat.contains(q) || author.contains(q) -> 45
+            pkg.contains(q) -> 35
+            desc.contains(q) -> 20
+            else -> 0
+        }
+        if (score > 0) app to (score * 10_000 + app.stars.coerceAtMost(9_999)) else null
+    }.sortedByDescending { it.second }.map { it.first }
+}

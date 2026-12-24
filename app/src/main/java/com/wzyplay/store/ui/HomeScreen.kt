@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -27,15 +28,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.wzyplay.store.data.*
 import com.wzyplay.store.platform.ApkInstaller
 import com.wzyplay.store.platform.WzySounds
+import kotlinx.coroutines.delay
+import kotlin.math.absoluteValue
 
 enum class SortOption(val label: String) {
     RECENT("Adicionados recentemente"),
@@ -72,6 +79,7 @@ fun ExpressiveHomeScreen(
     indexError: String?,
     favorites: Set<String>,
     installed: Map<String, InstalledAppInfo>,
+    activeDownloads: List<ActiveDownload>,
     updatesCount: Int,
     compactMode: Boolean,
     modernLayout: Boolean,
@@ -83,6 +91,7 @@ fun ExpressiveHomeScreen(
     onOpenSettings: () -> Unit,
     onOpenSubmitApp: () -> Unit,
     onQuickDownload: (AppEntry) -> Unit,
+    onOpenInstalledApp: (String) -> Unit,
     onOpenApp: (AppEntry) -> Unit,
     onRetryIndex: () -> Unit,
 ) {
@@ -323,10 +332,21 @@ fun ExpressiveHomeScreen(
 
         // Modern Home Mode vs Category List Mode
         if (selectedCategory == "Início" && !onlyFavorites && !onlyInstalled && modernLayout) {
-            // 4. Hero Banner Carousel with Dot Indicators
+            // 4. Hero Banner Carousel with Auto-Scroll, Scale Parallax & Animated Dot Indicators
             if (featured.isNotEmpty()) {
                 item {
                     val pagerState = rememberPagerState(pageCount = { featured.size })
+                    LaunchedEffect(pagerState, featured.size) {
+                        if (featured.size > 1) {
+                            while (true) {
+                                delay(5000L)
+                                if (!pagerState.isScrollInProgress) {
+                                    val next = (pagerState.currentPage + 1) % featured.size
+                                    pagerState.animateScrollToPage(next)
+                                }
+                            }
+                        }
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         HorizontalPager(
                             state = pagerState,
@@ -334,10 +354,20 @@ fun ExpressiveHomeScreen(
                             pageSpacing = 12.dp,
                         ) { page ->
                             val app = featured[page]
+                            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
+                            val scale = 1f - (pageOffset * 0.04f)
                             Surface(
                                 shape = RoundedCornerShape(26.dp),
                                 border = BorderStroke(1.dp, p.border),
-                                modifier = Modifier.fillMaxWidth().height(168.dp).clickable { onOpenApp(app) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(168.dp)
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                        alpha = 1f - (pageOffset * 0.25f)
+                                    }
+                                    .clickable { onOpenApp(app) },
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -464,11 +494,15 @@ fun ExpressiveHomeScreen(
             }
 
             items(sortedApps.take(visibleLimit), key = { "home_${it.id}_${it.name}" }) { app ->
+                val appKey = app.id.ifBlank { app.name }
+                val activeDl = activeDownloads.firstOrNull { it.appId == appKey }
                 CategoryAppRow(
                     app = app,
                     compact = compactMode,
                     isInstalled = installed.containsKey(app.packageName),
+                    downloadProgress = activeDl?.progress,
                     onQuickDownload = { onQuickDownload(app) },
+                    onOpenInstalled = { onOpenInstalledApp(app.packageName) },
                     onClick = { onOpenApp(app) },
                     modifier = Modifier.animateItem(),
                 )
@@ -476,11 +510,15 @@ fun ExpressiveHomeScreen(
         } else {
             // Category / Classic / Favorites list with direct download icon button on every row
             items(sortedApps.take(visibleLimit), key = { "list_${it.id}_${it.name}" }) { app ->
+                val appKey = app.id.ifBlank { app.name }
+                val activeDl = activeDownloads.firstOrNull { it.appId == appKey }
                 CategoryAppRow(
                     app = app,
                     compact = compactMode,
                     isInstalled = installed.containsKey(app.packageName),
+                    downloadProgress = activeDl?.progress,
                     onQuickDownload = { onQuickDownload(app) },
+                    onOpenInstalled = { onOpenInstalledApp(app.packageName) },
                     onClick = { onOpenApp(app) },
                     modifier = Modifier.animateItem(),
                 )
@@ -507,7 +545,9 @@ private fun CategoryAppRow(
     app: AppEntry,
     compact: Boolean,
     isInstalled: Boolean,
+    downloadProgress: Float?,
     onQuickDownload: () -> Unit,
+    onOpenInstalled: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -542,13 +582,45 @@ private fun CategoryAppRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Surface(
-                shape = CircleShape,
-                color = p.heroStart,
-                modifier = Modifier.size(42.dp).clickable(onClick = onQuickDownload),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Download, contentDescription = "Baixar", tint = p.primary, modifier = Modifier.size(20.dp))
+            when {
+                downloadProgress != null -> {
+                    Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            progress = { downloadProgress.coerceIn(0.05f, 1f) },
+                            color = p.primary,
+                            trackColor = p.heroStart,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(38.dp),
+                        )
+                        Text("${(downloadProgress * 100).toInt()}%", color = p.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                isInstalled && app.packageName.isNotBlank() -> {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = p.heroStart,
+                        modifier = Modifier.clickable(onClick = onOpenInstalled),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("Abrir", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = p.primary, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                else -> {
+                    Surface(
+                        shape = CircleShape,
+                        color = p.heroStart,
+                        modifier = Modifier.size(42.dp).clickable(onClick = onQuickDownload),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Download, contentDescription = "Baixar", tint = p.primary, modifier = Modifier.size(20.dp))
+                        }
+                    }
                 }
             }
         }
@@ -558,6 +630,7 @@ private fun CategoryAppRow(
 @Composable
 private fun HomeAppIcon(app: AppEntry, size: Int) {
     val p = LocalWzyPalette.current
+    val context = LocalContext.current
     Box(
         modifier = Modifier
             .size(size.dp)
@@ -567,7 +640,7 @@ private fun HomeAppIcon(app: AppEntry, size: Int) {
     ) {
         if (app.icon.startsWith("http")) {
             AsyncImage(
-                model = app.icon,
+                model = ImageRequest.Builder(context).data(app.icon).crossfade(true).build(),
                 contentDescription = app.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
