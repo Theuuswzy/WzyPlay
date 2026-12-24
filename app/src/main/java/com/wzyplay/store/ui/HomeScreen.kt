@@ -1,0 +1,529 @@
+package com.wzyplay.store.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.wzyplay.store.data.*
+import com.wzyplay.store.platform.ApkInstaller
+
+enum class SortOption(val label: String) {
+    RECENT("Adicionados recentemente"),
+    STARS("Mais estrelados"),
+    NAME("Nome (A-Z)"),
+}
+
+private val PastelCardColorsDark = listOf(
+    Color(0xFF1A2938),
+    Color(0xFF282035),
+    Color(0xFF1A3129),
+    Color(0xFF33261E),
+    Color(0xFF2A1F2D),
+)
+
+private val PastelCardColorsLight = listOf(
+    Color(0xFFE5ECFF),
+    Color(0xFFFFE4E6),
+    Color(0xFFDDF5E9),
+    Color(0xFFFFF1DB),
+    Color(0xFFEEE5FF),
+)
+
+@Composable
+fun ExpressiveHomeScreen(
+    apps: List<AppEntry>,
+    discoverApps: List<AppEntry>,
+    config: StoreConfig,
+    storeUpdate: ResolvedApk?,
+    updatingStore: Boolean,
+    storeUpdateProgress: Float,
+    storeUpdateMsg: String?,
+    expandingIndex: Boolean,
+    indexError: String?,
+    favorites: Set<String>,
+    installed: Map<String, InstalledAppInfo>,
+    updatesCount: Int,
+    compactMode: Boolean,
+    modernLayout: Boolean,
+    isLightTheme: Boolean,
+    onInstallStoreUpdate: (ResolvedApk) -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenUpdates: () -> Unit,
+    onOpenDownloadsSheet: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenSubmitApp: () -> Unit,
+    onQuickDownload: (AppEntry) -> Unit,
+    onOpenApp: (AppEntry) -> Unit,
+    onRetryIndex: () -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    var selectedCategory by remember { mutableStateOf("Início") }
+    var onlyFavorites by remember { mutableStateOf(false) }
+    var sortOption by remember { mutableStateOf(SortOption.RECENT) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var visibleLimit by remember(selectedCategory, onlyFavorites, sortOption) { mutableStateOf(40) }
+
+    val categories = remember(apps) {
+        listOf("Início") + apps.map { it.category.ifBlank { "Utilitários" } }.distinct().sorted()
+    }
+
+    val sortedApps = remember(apps, selectedCategory, onlyFavorites, sortOption, favorites) {
+        val base = apps.filter { app ->
+            val matchCat = selectedCategory == "Início" || app.category.equals(selectedCategory, ignoreCase = true)
+            val matchFav = !onlyFavorites || favorites.contains(app.id.ifBlank { app.name })
+            matchCat && matchFav
+        }
+        when (sortOption) {
+            SortOption.RECENT -> base
+            SortOption.STARS -> base.sortedByDescending { it.stars }
+            SortOption.NAME -> base.sortedBy { it.name.lowercase() }
+        }
+    }
+
+    val featured = remember(apps) { apps.filter { it.featured }.ifEmpty { apps.take(5) }.take(5) }
+    val recommended = remember(apps) { apps.take(14) }
+    val pastelTints = if (isLightTheme) PastelCardColorsLight else PastelCardColorsDark
+
+    LazyColumn(
+        contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // 1. Pill Search Bar Header (matches reference top bar)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = p.surface,
+                    border = BorderStroke(1.dp, p.border),
+                    modifier = Modifier.weight(1f).height(48.dp).clickable(onClick = onOpenSearch),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Surface(color = p.primary, shape = CircleShape) {
+                            Icon(Icons.Filled.PlayArrow, null, tint = p.onPrimary, modifier = Modifier.padding(5.dp).size(16.dp))
+                        }
+                        Text("Buscar aplicativos...", color = p.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Icon(Icons.Filled.Search, null, tint = p.muted, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                IconButton(onClick = onOpenDownloadsSheet) {
+                    BadgedBox(badge = { if (updatesCount > 0) Badge { Text(updatesCount.toString()) } }) {
+                        Icon(Icons.Filled.Download, contentDescription = "Downloads", tint = p.text)
+                    }
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Configurações", tint = p.text)
+                }
+            }
+        }
+
+        // 2. Sort Button + Heart Filter + Category Pills
+        item {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                item {
+                    Box {
+                        Surface(
+                            shape = CircleShape,
+                            color = p.surface,
+                            border = BorderStroke(1.dp, p.border),
+                            modifier = Modifier.size(38.dp).clickable { showSortMenu = true },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.SwapVert, contentDescription = "Ordenar", tint = p.text, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false },
+                        ) {
+                            SortOption.entries.forEach { opt ->
+                                DropdownMenuItem(
+                                    text = { Text(opt.label, fontWeight = if (sortOption == opt) FontWeight.Bold else FontWeight.Normal) },
+                                    leadingIcon = {
+                                        RadioButton(selected = sortOption == opt, onClick = null)
+                                    },
+                                    onClick = {
+                                        sortOption = opt
+                                        showSortMenu = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (onlyFavorites) p.primary else p.surface,
+                        border = BorderStroke(1.dp, if (onlyFavorites) p.primary else p.border),
+                        modifier = Modifier.size(38.dp).clickable { onlyFavorites = !onlyFavorites },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (onlyFavorites) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = "Favoritos",
+                                tint = if (onlyFavorites) p.onPrimary else p.text,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+
+                items(categories) { cat ->
+                    val selected = selectedCategory == cat
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) p.primary else p.surface,
+                        border = BorderStroke(1.dp, if (selected) p.primary else p.border),
+                        modifier = Modifier.clickable { selectedCategory = cat },
+                    ) {
+                        Text(
+                            text = cat,
+                            color = if (selected) p.onPrimary else p.text,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. App Count + "+ Enviar app"
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    when {
+                        expandingIndex -> "${sortedApps.size} aplicativos • sincronizando..."
+                        indexError != null -> "${sortedApps.size} apps • toque para tentar"
+                        else -> "${sortedApps.size} aplicativos • ${sortOption.label}"
+                    },
+                    color = if (indexError != null) MaterialTheme.colorScheme.error else p.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f).clickable(enabled = indexError != null) { onRetryIndex() },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.clickable(onClick = onOpenSubmitApp),
+                ) {
+                    Icon(Icons.Filled.AddCircleOutline, null, tint = p.primary, modifier = Modifier.size(16.dp))
+                    Text("Enviar app", color = p.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Store self-update banner if available
+        if (storeUpdate != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = p.heroStart,
+                    border = BorderStroke(1.dp, p.primary),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Nova versão do WzyPlay: ${storeUpdate.versionName}", color = p.text, fontWeight = FontWeight.Bold)
+                        if (updatingStore) LinearProgressIndicator(progress = { storeUpdateProgress }, color = p.primary, modifier = Modifier.fillMaxWidth())
+                        storeUpdateMsg?.let { Text(it, color = p.primary, fontSize = 12.sp) }
+                        Button(enabled = !updatingStore, onClick = { onInstallStoreUpdate(storeUpdate) }, shape = RoundedCornerShape(12.dp)) {
+                            Text(if (updatingStore) "Baixando..." else "Atualizar loja agora")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Modern Home Mode vs Category List Mode
+        if (selectedCategory == "Início" && !onlyFavorites && modernLayout) {
+            // 4. Hero Banner Carousel with Dot Indicators
+            if (featured.isNotEmpty()) {
+                item {
+                    val pagerState = rememberPagerState(pageCount = { featured.size })
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        HorizontalPager(
+                            state = pagerState,
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            pageSpacing = 12.dp,
+                        ) { page ->
+                            val app = featured[page]
+                            Surface(
+                                shape = RoundedCornerShape(26.dp),
+                                border = BorderStroke(1.dp, p.border),
+                                modifier = Modifier.fillMaxWidth().height(168.dp).clickable { onOpenApp(app) },
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Brush.linearGradient(listOf(p.heroStart, p.surface)))
+                                        .padding(20.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.75f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(app.category.uppercase(), color = p.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text(app.name, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(app.description, color = p.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                                        HomeAppIcon(app = app, size = 56)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Pager indicator dots
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            repeat(featured.size) { idx ->
+                                val active = pagerState.currentPage == idx
+                                Box(
+                                    modifier = Modifier
+                                        .height(6.dp)
+                                        .width(if (active) 20.dp else 6.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) p.primary else p.border),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Updates Strip ("X atualizações • Atualizar")
+            if (updatesCount > 0) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = p.surface,
+                        border = BorderStroke(1.dp, p.primary.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clickable(onClick = onOpenUpdates),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Filled.SystemUpdate, null, tint = p.primary)
+                                Column {
+                                    Text("$updatesCount atualização(ões)", color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text("Toque para revisar e atualizar", color = p.muted, fontSize = 12.sp)
+                                }
+                            }
+                            Surface(color = p.heroStart, shape = RoundedCornerShape(999.dp)) {
+                                Text("Atualizar", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 6. Pastel Tinted "Recomendados para Você" Cards
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Recomendados para Você",
+                        color = p.text,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(recommended.size, key = { "rec_${recommended[it].id}_$it" }) { idx ->
+                            val app = recommended[idx]
+                            val tint = pastelTints[idx % pastelTints.size]
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = tint,
+                                modifier = Modifier.width(142.dp).clickable { onOpenApp(app) },
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    HomeAppIcon(app = app, size = 70)
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Text(app.name, color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(app.category, color = p.muted, fontSize = 11.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7. "Novos e atualizados" list with direct download button
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Novos e atualizados", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = p.primary, modifier = Modifier.clickable(onClick = onOpenSearch))
+                }
+            }
+
+            items(sortedApps.take(visibleLimit), key = { "home_${it.id}_${it.name}" }) { app ->
+                CategoryAppRow(
+                    app = app,
+                    compact = compactMode,
+                    isInstalled = installed.containsKey(app.packageName),
+                    onQuickDownload = { onQuickDownload(app) },
+                    onClick = { onOpenApp(app) },
+                )
+            }
+        } else {
+            // Category / Classic / Favorites list with direct download icon button on every row
+            items(sortedApps.take(visibleLimit), key = { "list_${it.id}_${it.name}" }) { app ->
+                CategoryAppRow(
+                    app = app,
+                    compact = compactMode,
+                    isInstalled = installed.containsKey(app.packageName),
+                    onQuickDownload = { onQuickDownload(app) },
+                    onClick = { onOpenApp(app) },
+                )
+            }
+        }
+
+        if (sortedApps.size > visibleLimit) {
+            item {
+                OutlinedButton(
+                    onClick = { visibleLimit += 40 },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text("Carregar mais (${sortedApps.size - visibleLimit} restantes)")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryAppRow(
+    app: AppEntry,
+    compact: Boolean,
+    isInstalled: Boolean,
+    onQuickDownload: () -> Unit,
+    onClick: () -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = p.surface,
+        tonalElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = if (compact) 10.dp else 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            HomeAppIcon(app = app, size = if (compact) 46 else 54)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(app.category, color = p.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(app.name, color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    buildString {
+                        append(app.author.ifBlank { app.source })
+                        if (app.sizeBytes > 0L) append(" • ${ApkInstaller.formatBytes(app.sizeBytes)}")
+                        if (isInstalled) append(" • Instalado")
+                    },
+                    color = p.muted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = p.heroStart,
+                modifier = Modifier.size(42.dp).clickable(onClick = onQuickDownload),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Download, contentDescription = "Baixar", tint = p.primary, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeAppIcon(app: AppEntry, size: Int) {
+    val p = LocalWzyPalette.current
+    Box(
+        modifier = Modifier
+            .size(size.dp)
+            .clip(RoundedCornerShape((size * 0.28f).dp))
+            .background(p.surfaceHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (app.icon.startsWith("http")) {
+            AsyncImage(
+                model = app.icon,
+                contentDescription = app.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                app.name.take(1).uppercase(),
+                color = p.primary,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = (size * 0.42f).sp,
+            )
+        }
+    }
+}

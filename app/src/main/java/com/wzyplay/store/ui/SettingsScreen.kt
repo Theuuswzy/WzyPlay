@@ -1,0 +1,642 @@
+package com.wzyplay.store.ui
+
+import android.os.Environment
+import android.os.StatFs
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wzyplay.store.BuildConfig
+import com.wzyplay.store.data.*
+import com.wzyplay.store.platform.ApkInstaller
+import com.wzyplay.store.platform.AppIconManager
+import com.wzyplay.store.platform.AppIconStyle
+import com.wzyplay.store.platform.CacheSweep
+import com.wzyplay.store.platform.UpdateScheduler
+import com.wzyplay.store.platform.WzySounds
+
+private enum class SettingsSubPage { MAIN, VISUAL, NAV_AI, SECURITY }
+
+private fun getStorageStats(): Pair<Double, Double> = runCatching {
+    val stat = StatFs(Environment.getDataDirectory().path)
+    val totalGb = (stat.blockCountLong * stat.blockSizeLong) / (1024.0 * 1024.0 * 1024.0)
+    val freeGb = (stat.availableBlocksLong * stat.blockSizeLong) / (1024.0 * 1024.0 * 1024.0)
+    freeGb to (totalGb - freeGb).coerceAtLeast(0.0)
+}.getOrDefault(0.0 to 0.0)
+
+@Composable
+fun BentoSettingsScreen(
+    themeMode: ThemeMode,
+    accentPreset: AccentPreset,
+    fontScale: Float,
+    barScale: Float,
+    compactMode: Boolean,
+    wifiOnly: Boolean,
+    modernLayout: Boolean,
+    pillBarStyle: Boolean,
+    aiStarEnabled: Boolean,
+    showPcTab: Boolean,
+    showTvTab: Boolean,
+    showShizukuTab: Boolean,
+    showMagiskTab: Boolean,
+    adsWatched: Int,
+    vtApiKey: String,
+    activeDownloadsCount: Int,
+    downloadsCount: Int,
+    updatesCount: Int,
+    totalAppsCount: Int,
+    installedCount: Int,
+    favoritesCount: Int,
+    config: StoreConfig,
+    storeUpdate: ResolvedApk?,
+    updatingStore: Boolean,
+    onChangeTheme: (ThemeMode) -> Unit,
+    onChangeAccent: (AccentPreset) -> Unit,
+    onChangeFontScale: (Float) -> Unit,
+    onChangeBarScale: (Float) -> Unit,
+    onToggleCompact: () -> Unit,
+    onToggleWifiOnly: () -> Unit,
+    onToggleLayout: () -> Unit,
+    onTogglePillBar: () -> Unit,
+    onToggleAiStar: () -> Unit,
+    onToggleExtraTab: (String) -> Unit,
+    onOpenAi: () -> Unit,
+    onOpenGuardian: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onPickLocalApk: () -> Unit,
+    onOpenDownloadsSheet: () -> Unit,
+    onSaveVtKey: (String) -> Unit,
+    onInstallStoreUpdate: (ResolvedApk) -> Unit,
+    onClearCache: () -> Unit,
+    onSupportAd: ((String) -> Unit) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    val context = LocalContext.current
+    var subPage by remember { mutableStateOf(SettingsSubPage.MAIN) }
+    var autoCheckEnabled by remember { mutableStateOf(UpdateScheduler.isEnabled(context)) }
+    var sweepBytes by remember { mutableStateOf(CacheSweep.getDownloadsBytes(context)) }
+    var sweepCount by remember { mutableStateOf(CacheSweep.getDownloadsCount(context)) }
+    var sweepMsg by remember { mutableStateOf<String?>(null) }
+    var adStatus by remember { mutableStateOf<String?>(null) }
+    var vtDraft by remember { mutableStateOf(vtApiKey) }
+    var vtSaved by remember { mutableStateOf(false) }
+    var ghTokenDraft by remember { mutableStateOf(LocalPrefs(context).getGithubToken()) }
+    var ghTokenSaved by remember { mutableStateOf(false) }
+    var activeIcon by remember { mutableStateOf(AppIconManager.current(context)) }
+    var soundsOn by remember { mutableStateOf(WzySounds.isEnabled(context)) }
+    val (freeGb, usedGb) = remember { getStorageStats() }
+    val usedRatio = (usedGb / (freeGb + usedGb).coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
+
+    // Sub-page: Visual e estilo
+    if (subPage == SettingsSubPage.VISUAL) {
+        SettingsSubScaffold("Visual e estilo", "Tema, paleta, ícone, fonte e barra", onBack = { subPage = SettingsSubPage.MAIN }) {
+            // 5 visual theme preview cards
+            item {
+                SettingsGroupCard("Tema") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(ThemeMode.entries) { mode ->
+                            val selected = themeMode == mode
+                            val previewBg = when (mode) {
+                                ThemeMode.LIGHT -> Color(0xFFF5F7F9)
+                                ThemeMode.TWILIGHT -> Color(0xFF161925)
+                                ThemeMode.OLED -> Color(0xFF000000)
+                                else -> Color(0xFF0D1117)
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable {
+                                    WzySounds.tap()
+                                    onChangeTheme(mode)
+                                },
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = previewBg,
+                                    border = BorderStroke(if (selected) 2.5.dp else 1.dp, if (selected) p.primary else p.border),
+                                    modifier = Modifier.width(64.dp).height(84.dp),
+                                ) {
+                                    Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(p.primary))
+                                            Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(p.primary.copy(alpha = 0.4f)))
+                                        }
+                                        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(p.muted.copy(alpha = 0.35f)))
+                                        Box(Modifier.fillMaxWidth(0.7f).height(6.dp).clip(CircleShape).background(p.muted.copy(alpha = 0.25f)))
+                                        Spacer(Modifier.weight(1f))
+                                        Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(p.primary.copy(alpha = 0.7f)))
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(mode.label, color = if (selected) p.primary else p.muted, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsGroupCard("Paleta de cores") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(AccentPreset.entries) { preset ->
+                            val swatch = when (preset) {
+                                AccentPreset.EMERALD -> Color(0xFF4BE3A4)
+                                AccentPreset.OCEAN -> Color(0xFF5FB0FF)
+                                AccentPreset.AMBER -> Color(0xFFFFC15E)
+                                AccentPreset.VIOLET -> Color(0xFFB794FF)
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable {
+                                    WzySounds.tap()
+                                    onChangeAccent(preset)
+                                },
+                            ) {
+                                Box(Modifier.size(46.dp).clip(CircleShape).background(swatch), contentAlignment = Alignment.Center) {
+                                    if (accentPreset == preset) Icon(Icons.Filled.Check, null, tint = Color(0xFF061812))
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(preset.label, color = if (accentPreset == preset) p.primary else p.muted, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsGroupCard("Ícone do aplicativo") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(AppIconStyle.entries) { style ->
+                            val selected = activeIcon == style
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (selected) p.heroStart else p.surfaceHigh,
+                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) p.primary else p.border),
+                                modifier = Modifier.clickable {
+                                    WzySounds.pop()
+                                    activeIcon = style
+                                    AppIconManager.apply(context, style)
+                                },
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(Modifier.size(42.dp).clip(CircleShape).background(Color(style.bgHex)), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Filled.PlayArrow, null, tint = Color(style.fgHex), modifier = Modifier.size(24.dp))
+                                    }
+                                    Text(style.label, color = if (selected) p.primary else p.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsGroupCard("Layout, fonte e barra") {
+                    Text("Layout da loja", color = p.muted, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = modernLayout, onClick = { if (!modernLayout) onToggleLayout() }, label = { Text("Moderno") })
+                        FilterChip(selected = !modernLayout, onClick = { if (modernLayout) onToggleLayout() }, label = { Text("Clássico") })
+                    }
+                    Text("Tamanho da fonte (${(fontScale * 100).toInt()}%)", color = p.muted, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0.9f to "Pequena", 1.0f to "Padrão", 1.15f to "Grande").forEach { (sc, lbl) ->
+                            FilterChip(selected = kotlin.math.abs(fontScale - sc) < 0.03f, onClick = { onChangeFontScale(sc) }, label = { Text(lbl) })
+                        }
+                    }
+                    Text("Barra de navegação (${(barScale * 100).toInt()}%)", color = p.muted, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = pillBarStyle, onClick = { if (!pillBarStyle) onTogglePillBar() }, label = { Text("Pílula flutuante") })
+                        FilterChip(selected = !pillBarStyle, onClick = { if (pillBarStyle) onTogglePillBar() }, label = { Text("Clássica") })
+                    }
+                    Slider(value = barScale, onValueChange = onChangeBarScale, valueRange = 0.85f..1.15f, steps = 5)
+                }
+            }
+        }
+        return
+    }
+
+    // Sub-page: Navegação, Sons & IA
+    if (subPage == SettingsSubPage.NAV_AI) {
+        SettingsSubScaffold("Navegação, Sons e IA", "Abas visíveis, efeitos sonoros e WzyPlay IA", onBack = { subPage = SettingsSubPage.MAIN }) {
+            item {
+                SettingsGroupCard("Abas extras da barra") {
+                    ExtraTabToggleRow("PC", "Programas de Windows, macOS e Linux", showPcTab) { onToggleExtraTab("pc") }
+                    ExtraTabToggleRow("TV", "Apps de Android TV e telas grandes", showTvTab) { onToggleExtraTab("tv") }
+                    ExtraTabToggleRow("Relay (Shizuku)", "Catálogo de apps Shizuku", showShizukuTab) { onToggleExtraTab("shizuku") }
+                    ExtraTabToggleRow("Magisk", "Catálogo de módulos Root/KernelSU", showMagiskTab) { onToggleExtraTab("magisk") }
+                }
+            }
+            item {
+                SettingsGroupCard("WzyPlay IA & Sons") {
+                    ExtraTabToggleRow("Estrela da IA", "Botão flutuante para abrir a IA em qualquer tela", aiStarEnabled) { onToggleAiStar() }
+                    ExtraTabToggleRow("Efeitos sonoros", "Toques sutis e vibração ao navegar e interagir", soundsOn) {
+                        soundsOn = !soundsOn
+                        WzySounds.setEnabled(context, soundsOn)
+                        if (soundsOn) WzySounds.pop()
+                    }
+                    Button(onClick = onOpenAi, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Filled.AutoAwesome, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Abrir WzyPlay IA", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // Sub-page: Segurança & Instalador
+    if (subPage == SettingsSubPage.SECURITY) {
+        SettingsSubScaffold("Segurança e Instalador", "Guardian, VirusTotal e APK local", onBack = { subPage = SettingsSubPage.MAIN }) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = p.heroStart,
+                        border = BorderStroke(1.dp, p.primary.copy(alpha = 0.4f)),
+                        modifier = Modifier.weight(1f).clickable(onClick = onOpenGuardian),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.Shield, null, tint = p.primary, modifier = Modifier.size(26.dp))
+                            Text("Guardian", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                            Text("Permissões e exportar APK", color = p.muted, fontSize = 11.sp)
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = p.surface,
+                        border = BorderStroke(1.dp, p.border),
+                        modifier = Modifier.weight(1f).clickable(onClick = onPickLocalApk),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.InstallMobile, null, tint = p.primary, modifier = Modifier.size(26.dp))
+                            Text("APK local", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                            Text("Instalar arquivo do celular", color = p.muted, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            item {
+                SettingsGroupCard("Notificações de atualização") {
+                    ExtraTabToggleRow("Checagem automática (12h)", "Avisa no celular quando sair nova versão", autoCheckEnabled) {
+                        autoCheckEnabled = !autoCheckEnabled
+                        UpdateScheduler.setEnabled(context, autoCheckEnabled)
+                    }
+                }
+            }
+            item {
+                SettingsGroupCard("Tokens das fontes (GitHub)") {
+                    Text(
+                        "Opcional: aumenta o limite da busca ao vivo e releases do GitHub de 60 para 5.000 requisições/hora.",
+                        color = p.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    OutlinedTextField(
+                        value = ghTokenDraft,
+                        onValueChange = { ghTokenDraft = it; ghTokenSaved = false },
+                        placeholder = { Text("ghp_... ou github_pat_...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                LocalPrefs(context).setGithubToken(ghTokenDraft)
+                                ghTokenSaved = true
+                                WzySounds.pop()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                        ) { Text("Salvar token") }
+                        TextButton(onClick = { onOpenUrl("https://github.com/settings/tokens/new?description=WzyPlay&scopes=public_repo") }) {
+                            Text("Criar token", color = p.primary)
+                        }
+                    }
+                    if (ghTokenSaved) Text("Token salvo localmente no aparelho.", color = p.primary, fontSize = 12.sp)
+                }
+            }
+            item {
+                SettingsGroupCard("VirusTotal (verificação SHA-256)") {
+                    Text(
+                        "Consulte o hash dos APKs sem enviar arquivos:\n1. Crie conta grátis em virustotal.com\n2. Perfil → API key → cole abaixo.",
+                        color = p.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    OutlinedTextField(
+                        value = vtDraft,
+                        onValueChange = { vtDraft = it; vtSaved = false },
+                        placeholder = { Text("Chave API do VirusTotal") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onSaveVtKey(vtDraft); vtSaved = true }, shape = RoundedCornerShape(12.dp)) { Text("Salvar") }
+                        TextButton(onClick = { onOpenUrl("https://www.virustotal.com/gui/join-us") }) { Text("Obter chave", color = p.primary) }
+                    }
+                    if (vtSaved) Text("Chave salva localmente.", color = p.primary, fontSize = 12.sp)
+                }
+            }
+        }
+        return
+    }
+
+    // MAIN CLEAN BENTO HUB
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Configurações", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                Text("WzyPlay v${BuildConfig.VERSION_NAME} • $totalAppsCount apps • ${WzyConfig.DEVELOPER}", color = p.muted, fontSize = 12.sp)
+            }
+        }
+
+        // 2x3 Quick Shortcuts
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Atalhos rápidos", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    QuickTile("Tema", themeMode.label, Icons.Filled.DarkMode, themeMode != ThemeMode.LIGHT, Modifier.weight(1f)) {
+                        WzySounds.tap()
+                        val next = when (themeMode) {
+                            ThemeMode.SYSTEM -> ThemeMode.LIGHT
+                            ThemeMode.LIGHT -> ThemeMode.TWILIGHT
+                            ThemeMode.TWILIGHT -> ThemeMode.DARK
+                            ThemeMode.DARK -> ThemeMode.OLED
+                            ThemeMode.OLED -> ThemeMode.SYSTEM
+                        }
+                        onChangeTheme(next)
+                    }
+                    QuickTile("Auto-update", if (autoCheckEnabled) "Ligado" else "Desligado", Icons.Filled.Autorenew, autoCheckEnabled, Modifier.weight(1f)) {
+                        WzySounds.tap()
+                        autoCheckEnabled = !autoCheckEnabled
+                        UpdateScheduler.setEnabled(context, autoCheckEnabled)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    QuickTile("Somente Wi-Fi", if (wifiOnly) "Ligado" else "Desligado", Icons.Filled.Wifi, wifiOnly, Modifier.weight(1f)) {
+                        WzySounds.tap(); onToggleWifiOnly()
+                    }
+                    QuickTile("Compacto", if (compactMode) "Ligado" else "Desligado", Icons.Filled.ViewAgenda, compactMode, Modifier.weight(1f)) {
+                        WzySounds.tap(); onToggleCompact()
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    QuickTile("Sons", if (soundsOn) "Ligado" else "Desligado", Icons.Filled.VolumeUp, soundsOn, Modifier.weight(1f)) {
+                        soundsOn = !soundsOn
+                        WzySounds.setEnabled(context, soundsOn)
+                        if (soundsOn) WzySounds.pop()
+                    }
+                    QuickTile("Layout", if (modernLayout) "Moderno" else "Clássico", Icons.Filled.Dashboard, modernLayout, Modifier.weight(1f)) {
+                        WzySounds.tap(); onToggleLayout()
+                    }
+                }
+            }
+        }
+
+        // Clean Bento Grid Cards
+        item {
+            Text("Tudo organizado", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = p.heroStart,
+                border = BorderStroke(1.dp, p.primary.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth().clickable { WzySounds.tap(); onOpenDownloadsSheet() },
+            ) {
+                Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Surface(color = p.primary.copy(alpha = 0.18f), shape = CircleShape) {
+                        Icon(Icons.Filled.Download, null, tint = p.primary, modifier = Modifier.padding(12.dp).size(24.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Downloads", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                        Text("$activeDownloadsCount ativos • $downloadsCount prontos • $updatesCount atualizações", color = p.muted, fontSize = 12.sp)
+                    }
+                    if (updatesCount > 0) {
+                        Surface(color = p.primary, shape = CircleShape) {
+                            Text(updatesCount.toString(), color = p.onPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2x2 Bento Navigation Grid
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                BentoCategoryCard("Visual e estilo", "Temas, ícones e barra", Icons.Filled.Palette, Modifier.weight(1f)) {
+                    WzySounds.tap(); subPage = SettingsSubPage.VISUAL
+                }
+                BentoCategoryCard("Abas & IA", "PC, TV, Relay, Magisk", Icons.Filled.AutoAwesome, Modifier.weight(1f)) {
+                    WzySounds.tap(); subPage = SettingsSubPage.NAV_AI
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                BentoCategoryCard("Segurança", "Guardian, APK, VT", Icons.Filled.Shield, Modifier.weight(1f)) {
+                    WzySounds.tap(); subPage = SettingsSubPage.SECURITY
+                }
+                BentoCategoryCard("Sobre", "FAQ, novidades, links", Icons.Filled.Info, Modifier.weight(1f)) {
+                    WzySounds.tap(); onOpenAbout()
+                }
+            }
+        }
+
+        // Storage & Limpeza Bento Card
+        item {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = p.surface,
+                border = BorderStroke(1.dp, p.border),
+                modifier = Modifier.fillMaxWidth().clickable {
+                    WzySounds.pop()
+                    val res = CacheSweep.cleanDownloadedApks(context)
+                    sweepBytes = CacheSweep.getDownloadsBytes(context)
+                    sweepCount = CacheSweep.getDownloadsCount(context)
+                    sweepMsg = if (res.filesRemoved > 0) "Liberados ${ApkInstaller.formatBytes(res.bytesFreed)} (${res.filesRemoved} APKs)." else "Nenhum APK temporário."
+                },
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Filled.CleaningServices, null, tint = p.primary)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Limpeza", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                            Text(sweepMsg ?: "$sweepCount APK(s) • ${ApkInstaller.formatBytes(sweepBytes)} — toque para limpar", color = if (sweepMsg != null) p.primary else p.muted, fontSize = 12.sp)
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("%.1f GB livres".format(freeGb), color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("%.1f GB usados".format(usedGb), color = p.muted, fontSize = 12.sp)
+                    }
+                    LinearProgressIndicator(progress = { usedRatio }, color = p.primary, trackColor = p.surfaceHigh, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape))
+                    OutlinedButton(
+                        onClick = {
+                            WzySounds.tap()
+                            onClearCache()
+                            sweepMsg = "Cache do catálogo limpo e recarregado."
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Limpar cache do catálogo e recarregar", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        // Abasteça o WzyPlay (Unity Ads)
+        item {
+            val goal = 3
+            val adProgress = (adsWatched.coerceAtMost(goal).toFloat() / goal.toFloat())
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = p.heroStart,
+                border = BorderStroke(1.dp, p.primary.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth().clickable { onSupportAd { adStatus = it } },
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Filled.RocketLaunch, null, tint = p.primary, modifier = Modifier.size(24.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Abasteça o WzyPlay", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                            Text(adStatus ?: "$adsWatched assistido(s) • faltam ${(goal - adsWatched).coerceAtLeast(0)} para Apoiador", color = p.primary, fontSize = 12.sp)
+                        }
+                        Icon(Icons.Filled.PlayArrow, null, tint = p.primary)
+                    }
+                    LinearProgressIndicator(progress = { adProgress }, color = p.primary, trackColor = p.surface, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
+                }
+            }
+        }
+
+        if (storeUpdate != null) {
+            item {
+                Button(enabled = !updatingStore, onClick = { onInstallStoreUpdate(storeUpdate) }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) {
+                    Text("Atualizar WzyPlay para ${storeUpdate.versionName}", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSubScaffold(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    Scaffold(
+        containerColor = p.bg,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = p.text) }
+                },
+                title = {
+                    Column {
+                        Text(title, color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                        Text(subtitle, color = p.muted, fontSize = 12.sp)
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun SettingsGroupCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalWzyPalette.current
+    Surface(shape = RoundedCornerShape(24.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun BentoCategoryCard(title: String, subtitle: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    val p = LocalWzyPalette.current
+    Surface(shape = RoundedCornerShape(24.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = modifier.height(118.dp).clickable(onClick = onClick)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Surface(color = p.heroStart, shape = CircleShape) {
+                Icon(icon, null, tint = p.primary, modifier = Modifier.padding(8.dp).size(20.dp))
+            }
+            Column {
+                Text(title, color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = p.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtraTabToggleRow(title: String, subtitle: String, checked: Boolean, onToggle: () -> Unit) {
+    val p = LocalWzyPalette.current
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(subtitle, color = p.muted, fontSize = 11.sp)
+        }
+        Switch(checked = checked, onCheckedChange = { onToggle() })
+    }
+}
+
+@Composable
+private fun QuickTile(title: String, subtitle: String, icon: ImageVector, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = LocalWzyPalette.current
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (active) p.primary else p.surface,
+        border = BorderStroke(1.dp, if (active) p.primary else p.border),
+        modifier = modifier.height(72.dp).clickable(onClick = onClick),
+    ) {
+        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, null, tint = if (active) p.onPrimary else p.text, modifier = Modifier.size(20.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = if (active) p.onPrimary else p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = if (active) p.onPrimary.copy(alpha = 0.8f) else p.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}

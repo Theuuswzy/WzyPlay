@@ -1,0 +1,1922 @@
+package com.wzyplay.store.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
+import com.wzyplay.store.BuildConfig
+import com.wzyplay.store.data.*
+import com.wzyplay.store.platform.AiProvider
+import com.wzyplay.store.platform.ApkInspectionReport
+import com.wzyplay.store.platform.ApkInspector
+import com.wzyplay.store.platform.ApkInstaller
+import com.wzyplay.store.platform.BundleInstaller
+import com.wzyplay.store.platform.CacheSweep
+import com.wzyplay.store.platform.UnitySupport
+import com.wzyplay.store.platform.UpdateScheduler
+import com.wzyplay.store.platform.VirusTotalClient
+import com.wzyplay.store.platform.WzySounds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private enum class StoreTab(val label: String) {
+    HOME("Apps"),
+    PC("PC"),
+    TV("TV"),
+    SHIZUKU("Relay"),
+    MAGISK("Magisk"),
+    DISCOVER("Buscar"),
+    UPDATES("Meus"),
+    CONFIG("Config"),
+}
+
+private fun formatStars(stars: Int): String = when {
+    stars >= 1000 -> "%.1fk".format(stars / 1000.0).replace(".0k", "k")
+    stars > 0 -> stars.toString()
+    else -> ""
+}
+
+@Composable
+fun WzyPlayApp(
+    themeMode: ThemeMode,
+    accentPreset: AccentPreset,
+    fontScale: Float,
+    onChangeTheme: (ThemeMode) -> Unit,
+    onChangeAccent: (AccentPreset) -> Unit,
+    onChangeFontScale: (Float) -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val scope = rememberCoroutineScope()
+    val repo = remember { CatalogRepository(context) }
+    val prefs = remember { LocalPrefs(context) }
+    val trackedStore = remember { TrackedReposStore(context) }
+
+    var activeTab by remember { mutableStateOf(StoreTab.HOME) }
+    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+    var trackedApps by remember { mutableStateOf(trackedStore.getAll()) }
+    var config by remember { mutableStateOf(StoreConfig()) }
+    var storeUpdate by remember { mutableStateOf<ResolvedApk?>(null) }
+    var updatingStore by remember { mutableStateOf(false) }
+    var storeUpdateProgress by remember { mutableStateOf(0f) }
+    var storeUpdateMsg by remember { mutableStateOf<String?>(null) }
+
+    var installed by remember { mutableStateOf<Map<String, InstalledAppInfo>>(emptyMap()) }
+    var latestVersions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var favorites by remember { mutableStateOf(prefs.getFavorites()) }
+    var history by remember { mutableStateOf(prefs.getHistory()) }
+
+    var loading by remember { mutableStateOf(true) }
+    var expandingIndex by remember { mutableStateOf(false) }
+    var indexError by remember { mutableStateOf<String?>(null) }
+    var selectedApp by remember { mutableStateOf<AppEntry?>(null) }
+
+    var compactMode by remember { mutableStateOf(prefs.isCompactMode()) }
+    var wifiOnly by remember { mutableStateOf(prefs.isWifiOnly()) }
+    var modernLayout by remember { mutableStateOf(prefs.isModernLayout()) }
+    var pillBarStyle by remember { mutableStateOf(prefs.isPillBar()) }
+    var barScale by remember { mutableStateOf(prefs.getBarScale()) }
+    var aiStarEnabled by remember { mutableStateOf(prefs.isAiStarEnabled()) }
+    var showPcTab by remember { mutableStateOf(prefs.isTabEnabled("pc", false)) }
+    var showTvTab by remember { mutableStateOf(prefs.isTabEnabled("tv", false)) }
+    var showShizukuTab by remember { mutableStateOf(prefs.isTabEnabled("shizuku", false)) }
+    var showMagiskTab by remember { mutableStateOf(prefs.isTabEnabled("magisk", false)) }
+    var showAiScreen by remember { mutableStateOf(false) }
+    var showGuardianScreen by remember { mutableStateOf(false) }
+    var showAboutScreen by remember { mutableStateOf(false) }
+    var adsWatched by remember { mutableStateOf(prefs.getAdsWatched()) }
+    var showDownloadsSheet by remember { mutableStateOf(false) }
+    var activeDownloads by remember { mutableStateOf<List<ActiveDownload>>(emptyList()) }
+    val activeJobs = remember { mutableMapOf<String, Job>() }
+
+    val localApkPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val copied = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val dir = File(context.cacheDir, "downloads").apply { mkdirs() }
+                        val outFile = File(dir, "local_install_${System.currentTimeMillis()}.apk")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            outFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        outFile
+                    }.getOrNull()
+                }
+                if (copied != null && copied.exists()) {
+                    BundleInstaller.installPackageOrBundle(context, copied)
+                }
+            }
+        }
+    }
+
+    fun startQuickDownload(app: AppEntry) {
+        val key = app.id.ifBlank { app.name }
+        showDownloadsSheet = true
+        activeJobs[key]?.cancel()
+        val job = scope.launch {
+            activeDownloads = activeDownloads.filterNot { it.appId == key } +
+                ActiveDownload(key, app.name, "${app.name}.apk", 0f, "Resolvendo")
+            repo.resolveLatestApk(app)
+                .onSuccess { resolved ->
+                    ApkInstaller.downloadApk(
+                        context = context,
+                        client = repo.client,
+                        url = resolved.downloadUrl,
+                        fileName = resolved.fileName,
+                        wifiOnly = wifiOnly,
+                        onProgress = { prog ->
+                            activeDownloads = activeDownloads.map {
+                                if (it.appId == key) it.copy(fileName = resolved.fileName, progress = prog, status = "Baixando") else it
+                            }
+                        },
+                    ).onSuccess { dl ->
+                        WzySounds.success()
+                        activeDownloads = activeDownloads.filterNot { it.appId == key }
+                        history = prefs.addHistory(
+                            DownloadRecord(key, app.name, resolved.versionName, resolved.fileName, dl.sha256, System.currentTimeMillis()),
+                        )
+                        BundleInstaller.installPackageOrBundle(context, dl.file)
+                    }.onFailure { err ->
+                        activeDownloads = activeDownloads.map {
+                            if (it.appId == key) it.copy(status = err.message ?: "Erro") else it
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    activeDownloads = activeDownloads.map {
+                        if (it.appId == key) it.copy(status = err.message ?: "Indisponível") else it
+                    }
+                }
+            activeJobs.remove(key)
+        }
+        activeJobs[key] = job
+    }
+
+    // Live GitHub discovery state
+    var discoverQuery by remember { mutableStateOf("") }
+    var discoverCategory by remember { mutableStateOf("Todos") }
+    var discoverApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+    var discoverLoading by remember { mutableStateOf(false) }
+    var discoverError by remember { mutableStateOf<String?>(null) }
+
+    fun loadDiscovery(query: String, category: String) {
+        scope.launch {
+            discoverLoading = true
+            discoverError = null
+            repo.discoverGithubApps(query, category)
+                .onSuccess { discoverApps = it }
+                .onFailure { discoverError = it.message ?: "Erro ao buscar no GitHub." }
+            discoverLoading = false
+        }
+    }
+
+    fun triggerStoreUpdate(target: ResolvedApk) {
+        scope.launch {
+            updatingStore = true
+            storeUpdateProgress = 0f
+            storeUpdateMsg = "Baixando ${target.versionName}..."
+            ApkInstaller.downloadApk(
+                context = context,
+                client = repo.client,
+                url = target.downloadUrl,
+                fileName = target.fileName,
+                onProgress = { storeUpdateProgress = it },
+            ).onSuccess { dl ->
+                storeUpdateMsg = "Abrindo instalador (${ApkInstaller.formatBytes(dl.sizeBytes)})..."
+                runCatching { ApkInstaller.launchInstall(context, dl.file) }
+                    .onFailure { storeUpdateMsg = "Erro: ${it.message}" }
+            }.onFailure { err ->
+                storeUpdateMsg = err.message ?: "Falha ao baixar."
+            }
+            updatingStore = false
+        }
+    }
+
+    fun checkInstalledUpdates(list: List<AppEntry>, instMap: Map<String, InstalledAppInfo>) {
+        scope.launch {
+            val matched = list.filter { instMap.containsKey(it.packageName) }
+            val resolvedMap = latestVersions.toMutableMap()
+            for (app in matched) {
+                repo.resolveLatestApk(app).onSuccess { rel ->
+                    if (rel.versionName.isNotBlank()) {
+                        resolvedMap[app.id.ifBlank { app.packageName }] = rel.versionName
+                    }
+                }
+            }
+            latestVersions = resolvedMap
+        }
+    }
+
+    fun refresh(force: Boolean) {
+        scope.launch {
+            loading = true
+            indexError = null
+            val cfg = repo.loadConfig()
+            config = cfg
+            storeUpdate = repo.checkSelfUpdate(cfg, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
+            repo.loadCatalog(forceRefresh = force)
+                .onSuccess { list ->
+                    apps = list
+                    val instMap = repo.getInstalledAppsMap(list.map { it.packageName })
+                    installed = instMap
+                    checkInstalledUpdates(list, instMap)
+                }
+                .onFailure { err ->
+                    indexError = err.message ?: "Erro ao carregar catálogo."
+                }
+            loading = false
+            expandingIndex = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        WzySounds.init(context)
+        refresh(force = false)
+        loadDiscovery("", "Todos")
+    }
+
+    val updatesCount = remember(apps, installed, latestVersions) {
+        apps.count { app ->
+            val inst = installed[app.packageName] ?: return@count false
+            if (app.versionCode > 0 && inst.versionCode > 0 && app.versionCode > inst.versionCode) {
+                true
+            } else {
+                val available = latestVersions[app.id.ifBlank { app.packageName }] ?: app.displayVersion
+                isNewerVersion(inst.versionName, available)
+            }
+        }
+    }
+
+    if (showGuardianScreen) {
+        GuardianScreen(onBack = { showGuardianScreen = false })
+        return
+    }
+
+    if (showAboutScreen) {
+        AboutWzyScreen(
+            adsWatched = adsWatched,
+            onSupportAd = { onStatus ->
+                UnitySupport.showOptionalSupportAd(context, activity) { msg ->
+                    if (msg.contains("Obrigado por apoiar", ignoreCase = true)) {
+                        adsWatched = prefs.incrementAdsWatched()
+                    }
+                    onStatus(msg)
+                }
+            },
+            onOpenUrl = { url ->
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            },
+            onBack = { showAboutScreen = false },
+        )
+        return
+    }
+
+    if (showAiScreen) {
+        val savedProv = runCatching { AiProvider.valueOf(prefs.getAiProviderName()) }.getOrDefault(AiProvider.GEMINI)
+        WzyAiScreen(
+            catalog = apps,
+            client = repo.client,
+            savedProvider = savedProv,
+            savedKey = prefs.getAiKey(),
+            savedModel = prefs.getAiModel(),
+            onSaveConfig = { prov, key, mod ->
+                prefs.setAiProviderName(prov.name)
+                prefs.setAiKey(key)
+                prefs.setAiModel(mod)
+            },
+            onOpenUrl = { url ->
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            },
+            onOpenApp = { app ->
+                showAiScreen = false
+                selectedApp = app
+            },
+            onBack = { showAiScreen = false },
+        )
+        return
+    }
+
+    if (selectedApp != null) {
+        val currentApp = selectedApp!!
+        val appKey = currentApp.id.ifBlank { currentApp.name }
+        val related = remember(apps, currentApp) {
+            apps.filter {
+                it.category.equals(currentApp.category, ignoreCase = true) &&
+                    it.id != currentApp.id
+            }.take(8)
+        }
+        AppDetailScreen(
+            app = currentApp,
+            relatedApps = related,
+            installedInfo = installed[currentApp.packageName],
+            isFavorite = favorites.contains(appKey),
+            vtApiKey = prefs.getVirusTotalKey(),
+            onToggleFavorite = {
+                WzySounds.pop()
+                favorites = prefs.toggleFavorite(appKey)
+            },
+            onDownloadRecorded = { rec -> history = prefs.addHistory(rec) },
+            onOpenRelated = { selectedApp = it },
+            repo = repo,
+            onBack = { selectedApp = null },
+        )
+        return
+    }
+
+    if (showDownloadsSheet) {
+        DownloadsBottomSheet(
+            activeDownloads = activeDownloads,
+            history = history,
+            updatesCount = updatesCount,
+            onCancel = { id ->
+                activeJobs.remove(id)?.cancel()
+                activeDownloads = activeDownloads.filterNot { it.appId == id }
+            },
+            onClearHistory = {
+                prefs.clearHistory()
+                history = emptyList()
+            },
+            onDismiss = { showDownloadsSheet = false },
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.bg)
+            .statusBarsPadding(),
+    ) {
+        val androidApps = remember(apps) {
+            apps.filter { it.platform.isBlank() || it.platform.equals("Android", ignoreCase = true) }
+        }
+        val pcCatalog = remember(apps) {
+            apps.filter {
+                it.platform.equals("PC", true) ||
+                    it.platform.equals("Windows", true) ||
+                    it.platform.equals("macOS", true) ||
+                    it.platform.equals("Linux", true)
+            }.ifEmpty { ExtraCatalogs.pcApps }
+        }
+        val tvCatalog = remember(apps) {
+            apps.filter { it.platform.equals("TV", ignoreCase = true) }.ifEmpty { ExtraCatalogs.tvApps }
+        }
+
+        when (activeTab) {
+            StoreTab.HOME -> ExpressiveHomeScreen(
+                apps = androidApps,
+                discoverApps = discoverApps,
+                config = config,
+                storeUpdate = storeUpdate,
+                updatingStore = updatingStore,
+                storeUpdateProgress = storeUpdateProgress,
+                storeUpdateMsg = storeUpdateMsg,
+                expandingIndex = expandingIndex,
+                indexError = indexError,
+                favorites = favorites,
+                installed = installed,
+                updatesCount = updatesCount,
+                compactMode = compactMode,
+                modernLayout = modernLayout,
+                isLightTheme = themeMode == ThemeMode.LIGHT,
+                onInstallStoreUpdate = { triggerStoreUpdate(it) },
+                onOpenSearch = { activeTab = StoreTab.DISCOVER },
+                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenDownloadsSheet = { showDownloadsSheet = true },
+                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSubmitApp = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) }
+                },
+                onQuickDownload = { startQuickDownload(it) },
+                onOpenApp = { selectedApp = it },
+                onRetryIndex = { refresh(force = true) },
+            )
+            StoreTab.PC -> ExpressiveHomeScreen(
+                apps = pcCatalog,
+                discoverApps = emptyList(),
+                config = config,
+                storeUpdate = null,
+                updatingStore = false,
+                storeUpdateProgress = 0f,
+                storeUpdateMsg = null,
+                expandingIndex = false,
+                indexError = null,
+                favorites = favorites,
+                installed = installed,
+                updatesCount = 0,
+                compactMode = compactMode,
+                modernLayout = modernLayout,
+                isLightTheme = themeMode == ThemeMode.LIGHT,
+                onInstallStoreUpdate = {},
+                onOpenSearch = { activeTab = StoreTab.DISCOVER },
+                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenDownloadsSheet = { showDownloadsSheet = true },
+                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
+                onQuickDownload = { startQuickDownload(it) },
+                onOpenApp = { selectedApp = it },
+                onRetryIndex = {},
+            )
+            StoreTab.TV -> ExpressiveHomeScreen(
+                apps = tvCatalog,
+                discoverApps = emptyList(),
+                config = config,
+                storeUpdate = null,
+                updatingStore = false,
+                storeUpdateProgress = 0f,
+                storeUpdateMsg = null,
+                expandingIndex = false,
+                indexError = null,
+                favorites = favorites,
+                installed = installed,
+                updatesCount = 0,
+                compactMode = compactMode,
+                modernLayout = modernLayout,
+                isLightTheme = themeMode == ThemeMode.LIGHT,
+                onInstallStoreUpdate = {},
+                onOpenSearch = { activeTab = StoreTab.DISCOVER },
+                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenDownloadsSheet = { showDownloadsSheet = true },
+                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
+                onQuickDownload = { startQuickDownload(it) },
+                onOpenApp = { selectedApp = it },
+                onRetryIndex = {},
+            )
+            StoreTab.SHIZUKU -> ExpressiveHomeScreen(
+                apps = ExtraCatalogs.shizukuApps,
+                discoverApps = emptyList(),
+                config = config,
+                storeUpdate = null,
+                updatingStore = false,
+                storeUpdateProgress = 0f,
+                storeUpdateMsg = null,
+                expandingIndex = false,
+                indexError = null,
+                favorites = favorites,
+                installed = installed,
+                updatesCount = 0,
+                compactMode = compactMode,
+                modernLayout = modernLayout,
+                isLightTheme = themeMode == ThemeMode.LIGHT,
+                onInstallStoreUpdate = {},
+                onOpenSearch = { activeTab = StoreTab.DISCOVER },
+                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenDownloadsSheet = { showDownloadsSheet = true },
+                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
+                onQuickDownload = { startQuickDownload(it) },
+                onOpenApp = { selectedApp = it },
+                onRetryIndex = {},
+            )
+            StoreTab.MAGISK -> ExpressiveHomeScreen(
+                apps = ExtraCatalogs.magiskModules,
+                discoverApps = emptyList(),
+                config = config,
+                storeUpdate = null,
+                updatingStore = false,
+                storeUpdateProgress = 0f,
+                storeUpdateMsg = null,
+                expandingIndex = false,
+                indexError = null,
+                favorites = favorites,
+                installed = installed,
+                updatesCount = 0,
+                compactMode = compactMode,
+                modernLayout = modernLayout,
+                isLightTheme = themeMode == ThemeMode.LIGHT,
+                onInstallStoreUpdate = {},
+                onOpenSearch = { activeTab = StoreTab.DISCOVER },
+                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenDownloadsSheet = { showDownloadsSheet = true },
+                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
+                onQuickDownload = { startQuickDownload(it) },
+                onOpenApp = { selectedApp = it },
+                onRetryIndex = {},
+            )
+            StoreTab.DISCOVER -> DiscoverScreen(
+                localApps = apps,
+                githubApps = discoverApps,
+                query = discoverQuery,
+                onQueryChange = { discoverQuery = it },
+                category = discoverCategory,
+                onCategoryChange = {
+                    discoverCategory = it
+                    loadDiscovery(discoverQuery, it)
+                },
+                loading = discoverLoading,
+                errorMsg = discoverError,
+                onSearchSubmit = { loadDiscovery(discoverQuery, discoverCategory) },
+                installed = installed,
+                favorites = favorites,
+                onOpenApp = { selectedApp = it },
+            )
+            StoreTab.UPDATES -> InstalledAppsScreen(
+                apps = apps,
+                trackedApps = trackedApps,
+                installed = installed,
+                latestVersions = latestVersions,
+                history = history,
+                onAddTrackedUrl = { url ->
+                    RepoLinkDetector.buildTrackedEntry(url).map { entry ->
+                        trackedApps = trackedStore.add(entry)
+                        entry
+                    }
+                },
+                onRemoveTracked = { id -> trackedApps = trackedStore.remove(id) },
+                onOpenApp = { selectedApp = it },
+                onRefresh = { refresh(force = true) },
+            )
+            StoreTab.CONFIG -> BentoSettingsScreen(
+                themeMode = themeMode,
+                accentPreset = accentPreset,
+                fontScale = fontScale,
+                barScale = barScale,
+                compactMode = compactMode,
+                wifiOnly = wifiOnly,
+                modernLayout = modernLayout,
+                pillBarStyle = pillBarStyle,
+                aiStarEnabled = aiStarEnabled,
+                showPcTab = showPcTab,
+                showTvTab = showTvTab,
+                showShizukuTab = showShizukuTab,
+                showMagiskTab = showMagiskTab,
+                adsWatched = adsWatched,
+                vtApiKey = prefs.getVirusTotalKey(),
+                activeDownloadsCount = activeDownloads.size,
+                downloadsCount = history.size,
+                updatesCount = updatesCount,
+                totalAppsCount = apps.size,
+                installedCount = installed.size,
+                favoritesCount = favorites.size,
+                config = config,
+                storeUpdate = storeUpdate,
+                updatingStore = updatingStore,
+                onChangeTheme = onChangeTheme,
+                onChangeAccent = onChangeAccent,
+                onChangeFontScale = onChangeFontScale,
+                onChangeBarScale = { sc ->
+                    barScale = sc
+                    prefs.setBarScale(sc)
+                },
+                onToggleCompact = {
+                    compactMode = !compactMode
+                    prefs.setCompactMode(compactMode)
+                },
+                onToggleWifiOnly = {
+                    wifiOnly = !wifiOnly
+                    prefs.setWifiOnly(wifiOnly)
+                },
+                onToggleLayout = {
+                    modernLayout = !modernLayout
+                    prefs.setModernLayout(modernLayout)
+                },
+                onTogglePillBar = {
+                    pillBarStyle = !pillBarStyle
+                    prefs.setPillBar(pillBarStyle)
+                },
+                onToggleAiStar = {
+                    aiStarEnabled = !aiStarEnabled
+                    prefs.setAiStarEnabled(aiStarEnabled)
+                },
+                onToggleExtraTab = { key ->
+                    when (key) {
+                        "pc" -> { showPcTab = !showPcTab; prefs.setTabEnabled("pc", showPcTab) }
+                        "tv" -> { showTvTab = !showTvTab; prefs.setTabEnabled("tv", showTvTab) }
+                        "shizuku" -> { showShizukuTab = !showShizukuTab; prefs.setTabEnabled("shizuku", showShizukuTab) }
+                        "magisk" -> { showMagiskTab = !showMagiskTab; prefs.setTabEnabled("magisk", showMagiskTab) }
+                    }
+                },
+                onOpenAi = { showAiScreen = true },
+                onOpenGuardian = { showGuardianScreen = true },
+                onOpenAbout = { showAboutScreen = true },
+                onPickLocalApk = {
+                    runCatching {
+                        localApkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
+                    }
+                },
+                onOpenDownloadsSheet = { showDownloadsSheet = true },
+                onSaveVtKey = { prefs.setVirusTotalKey(it) },
+                onInstallStoreUpdate = { triggerStoreUpdate(it) },
+                onClearCache = {
+                    repo.clearCache()
+                    refresh(force = true)
+                },
+                onSupportAd = { onStatus ->
+                    UnitySupport.showOptionalSupportAd(context, activity) { msg ->
+                        if (msg.contains("Obrigado por apoiar", ignoreCase = true)) {
+                            adsWatched = prefs.incrementAdsWatched()
+                        }
+                        onStatus(msg)
+                    }
+                },
+                onOpenUrl = { url ->
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                },
+            )
+        }
+
+        // Floating AI Sparkle Button (Estrela da IA)
+        if (aiStarEnabled) {
+            Surface(
+                shape = CircleShape,
+                color = p.primary,
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 18.dp, bottom = 86.dp)
+                    .size(50.dp)
+                    .clickable { showAiScreen = true },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = "WzyPlay IA", tint = p.onPrimary, modifier = Modifier.size(24.dp))
+                }
+            }
+        }
+
+        // Floating Pill vs Classic Navigation Bar
+        if (pillBarStyle) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = p.surface,
+                border = BorderStroke(1.dp, p.border),
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = (8 * barScale).dp, vertical = (6 * barScale).dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val navItems = buildList {
+                        add(Triple(StoreTab.HOME, Icons.Filled.Home, "Apps"))
+                        if (showPcTab) add(Triple(StoreTab.PC, Icons.Filled.Computer, "PC"))
+                        if (showTvTab) add(Triple(StoreTab.TV, Icons.Filled.Tv, "TV"))
+                        if (showShizukuTab) add(Triple(StoreTab.SHIZUKU, Icons.Filled.Bolt, "Relay"))
+                        if (showMagiskTab) add(Triple(StoreTab.MAGISK, Icons.Filled.Extension, "Magisk"))
+                        add(Triple(StoreTab.DISCOVER, Icons.Filled.Explore, "Buscar"))
+                        add(Triple(StoreTab.UPDATES, Icons.Filled.Apps, "Meus"))
+                        add(Triple(StoreTab.CONFIG, Icons.Filled.Settings, "Config"))
+                    }
+                    navItems.forEach { (tab, icon, label) ->
+                        val selected = activeTab == tab
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (selected) p.heroStart else Color.Transparent,
+                            modifier = Modifier.clickable {
+                                WzySounds.tap()
+                                activeTab = tab
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(
+                                    horizontal = ((if (selected) 14 else 11) * barScale).dp,
+                                    vertical = (9 * barScale).dp,
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                BadgedBox(
+                                    badge = {
+                                        if (tab == StoreTab.UPDATES && updatesCount > 0) {
+                                            Badge { Text(updatesCount.toString()) }
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = label,
+                                        tint = if (selected) p.primary else p.muted,
+                                        modifier = Modifier.size((20 * barScale).dp),
+                                    )
+                                }
+                                if (selected) {
+                                    Text(label, color = p.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            NavigationBar(
+                containerColor = p.surface,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                NavigationBarItem(selected = activeTab == StoreTab.HOME, onClick = { activeTab = StoreTab.HOME }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text("Apps") })
+                NavigationBarItem(selected = activeTab == StoreTab.DISCOVER, onClick = { activeTab = StoreTab.DISCOVER }, icon = { Icon(Icons.Filled.Explore, null) }, label = { Text("Buscar") })
+                NavigationBarItem(
+                    selected = activeTab == StoreTab.UPDATES,
+                    onClick = { activeTab = StoreTab.UPDATES },
+                    icon = { BadgedBox(badge = { if (updatesCount > 0) Badge { Text(updatesCount.toString()) } }) { Icon(Icons.Filled.Apps, null) } },
+                    label = { Text("Meus") },
+                )
+                NavigationBarItem(selected = activeTab == StoreTab.CONFIG, onClick = { activeTab = StoreTab.CONFIG }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Config") })
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    apps: List<AppEntry>,
+    discoverApps: List<AppEntry>,
+    config: StoreConfig,
+    storeUpdate: ResolvedApk?,
+    updatingStore: Boolean,
+    storeUpdateProgress: Float,
+    storeUpdateMsg: String?,
+    onInstallStoreUpdate: (ResolvedApk) -> Unit,
+    favorites: Set<String>,
+    installed: Map<String, InstalledAppInfo>,
+    loading: Boolean,
+    onOpenApp: (AppEntry) -> Unit,
+    onSeeMore: () -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    val featured = remember(apps) { apps.filter { it.featured }.ifEmpty { apps.take(6) } }
+    val favApps = remember(apps, favorites) { apps.filter { favorites.contains(it.id.ifBlank { it.name }) } }
+    val grouped = remember(apps) {
+        apps.groupBy { it.category.ifBlank { "Geral" } }
+            .entries
+            .sortedByDescending { it.value.size }
+    }
+
+    if (loading && apps.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = p.primary)
+        }
+        return
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        if (storeUpdate != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = p.heroStart,
+                    border = BorderStroke(1.dp, p.primary),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Nova versão do WzyPlay: ${storeUpdate.versionName}", color = p.text, fontWeight = FontWeight.Bold)
+                        if (updatingStore) LinearProgressIndicator(progress = { storeUpdateProgress }, color = p.primary, modifier = Modifier.fillMaxWidth())
+                        storeUpdateMsg?.let { Text(it, color = p.primary, fontSize = 12.sp) }
+                        Button(enabled = !updatingStore, onClick = { onInstallStoreUpdate(storeUpdate) }, shape = RoundedCornerShape(12.dp)) {
+                            Text(if (updatingStore) "Baixando..." else "Atualizar loja agora")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (config.announcement.isNotBlank()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = p.surface,
+                    border = BorderStroke(1.dp, p.border),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) {
+                    Text(config.announcement, color = p.text, fontSize = 13.sp, modifier = Modifier.padding(14.dp))
+                }
+            }
+        }
+
+        // Featured Hero Carousel
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader("Destaques", null)
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(featured, key = { "feat_${it.id}_${it.name}" }) { app ->
+                        FeaturedCard(app = app, onClick = { onOpenApp(app) })
+                    }
+                }
+            }
+        }
+
+        // Favorites quick shelf
+        if (favApps.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("Seus favoritos", null)
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(favApps, key = { "fav_${it.id}_${it.name}" }) { app ->
+                            CompactAppCard(app = app, onClick = { onOpenApp(app) })
+                        }
+                    }
+                }
+            }
+        }
+
+        // Category shelves
+        for ((cat, list) in grouped) {
+            item(key = "cat_$cat") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("$cat (${list.size})", onSeeMore)
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(list.take(18), key = { "${cat}_${it.id}_${it.name}" }) { app ->
+                            CompactAppCard(app = app, isInstalled = installed.containsKey(app.packageName), onClick = { onOpenApp(app) })
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live GitHub trending shelf
+        if (discoverApps.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("Em alta no GitHub", onSeeMore)
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(discoverApps.take(12), key = { "trend_${it.id}" }) { app ->
+                            CompactAppCard(app = app, onClick = { onOpenApp(app) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, onSeeMore: (() -> Unit)?) {
+    val p = LocalWzyPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+        if (onSeeMore != null) {
+            Text(
+                "Ver mais",
+                color = p.primary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(onClick = onSeeMore),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeaturedCard(app: AppEntry, onClick: () -> Unit) {
+    val p = LocalWzyPalette.current
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, p.border),
+        modifier = Modifier.width(290.dp).clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier
+                .background(Brush.linearGradient(listOf(p.heroStart, p.surface)))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppIconBox(app = app, size = 56)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(app.category.uppercase(), color = p.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(app.name, color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val s = formatStars(app.stars)
+                    Text(
+                        if (s.isNotBlank()) "${app.author} • ★ $s" else app.author,
+                        color = p.muted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Text(app.description, color = p.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(color = p.primary, shape = RoundedCornerShape(999.dp)) {
+                    Text(
+                        "Obter",
+                        color = p.onPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactAppCard(app: AppEntry, isInstalled: Boolean = false, onClick: () -> Unit) {
+    val p = LocalWzyPalette.current
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = p.surface,
+        border = BorderStroke(1.dp, p.border),
+        modifier = Modifier.width(126.dp).clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppIconBox(app = app, size = 60)
+            Text(
+                app.name,
+                color = p.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val s = formatStars(app.stars)
+            Text(
+                when {
+                    isInstalled -> "Instalado"
+                    s.isNotBlank() -> "★ $s"
+                    else -> app.category
+                },
+                color = if (isInstalled || s.isNotBlank()) p.primary else p.muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscoverScreen(
+    localApps: List<AppEntry>,
+    githubApps: List<AppEntry>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    category: String,
+    onCategoryChange: (String) -> Unit,
+    loading: Boolean,
+    errorMsg: String?,
+    onSearchSubmit: () -> Unit,
+    installed: Map<String, InstalledAppInfo>,
+    favorites: Set<String>,
+    onOpenApp: (AppEntry) -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    var visibleLimit by remember(query, category) { mutableStateOf(40) }
+    val cats = listOf("Todos", "Mídia", "Utilitários", "Jogos", "Internet", "Privacidade", "Leitura", "Dev")
+
+    val localFiltered = remember(localApps, query, category) {
+        val q = query.trim().lowercase()
+        localApps.filter { app ->
+            val matchCat = category == "Todos" || app.category.equals(category, ignoreCase = true)
+            val matchQ = q.isEmpty() ||
+                app.name.lowercase().contains(q) ||
+                app.description.lowercase().contains(q) ||
+                app.author.lowercase().contains(q) ||
+                app.packageName.lowercase().contains(q)
+            matchCat && matchQ
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Buscar centenas de apps no GitHub...") },
+                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.weight(1f),
+            )
+            FilledIconButton(onClick = onSearchSubmit, modifier = Modifier.size(52.dp)) {
+                Icon(Icons.Filled.Search, contentDescription = "Buscar no GitHub")
+            }
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(cats) { cat ->
+                FilterChip(
+                    selected = category == cat,
+                    onClick = { onCategoryChange(cat) },
+                    label = { Text(cat) },
+                )
+            }
+        }
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+            if (localFiltered.isNotEmpty()) {
+                item {
+                    Text("No catálogo (${localFiltered.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+                items(localFiltered.take(visibleLimit), key = { "loc_${it.id}_${it.name}" }) { app ->
+                    AppCard(
+                        app = app,
+                        isInstalled = installed.containsKey(app.packageName),
+                        isFavorite = favorites.contains(app.id.ifBlank { app.name }),
+                        onClick = { onOpenApp(app) },
+                    )
+                }
+                if (localFiltered.size > visibleLimit) {
+                    item {
+                        OutlinedButton(
+                            onClick = { visibleLimit += 40 },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text("Carregar mais (${localFiltered.size - visibleLimit} restantes)")
+                        }
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Descoberta ao vivo (GitHub)", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    if (loading) CircularProgressIndicator(color = p.primary, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                }
+            }
+
+            if (errorMsg != null) {
+                item { Text(errorMsg, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+            }
+
+            items(githubApps, key = { "gh_${it.id}" }) { app ->
+                AppCard(
+                    app = app,
+                    isInstalled = false,
+                    isFavorite = favorites.contains(app.id),
+                    onClick = { onOpenApp(app) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstalledAppsScreen(
+    apps: List<AppEntry>,
+    trackedApps: List<AppEntry>,
+    installed: Map<String, InstalledAppInfo>,
+    latestVersions: Map<String, String>,
+    history: List<DownloadRecord>,
+    onAddTrackedUrl: (String) -> Result<AppEntry>,
+    onRemoveTracked: (String) -> Unit,
+    onOpenApp: (AppEntry) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    val matched = remember(apps, installed) { apps.filter { installed.containsKey(it.packageName) } }
+    var trackInput by remember { mutableStateOf("") }
+    var trackMsg by remember { mutableStateOf<String?>(null) }
+
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Universal repository tracker (GitHub / GitLab / Codeberg / direct APK)
+        item {
+            Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Rastrear qualquer app por link", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Cole um link do GitHub, GitLab, Codeberg ou .apk direto para acompanhar aqui.", color = p.muted, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = trackInput,
+                            onValueChange = { trackInput = it },
+                            placeholder = { Text("https://github.com/autor/app") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = {
+                                onAddTrackedUrl(trackInput)
+                                    .onSuccess { added ->
+                                        trackMsg = "Adicionado: ${added.name} (${added.source})"
+                                        trackInput = ""
+                                    }
+                                    .onFailure { err ->
+                                        trackMsg = err.message ?: "Link inválido."
+                                    }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Add")
+                        }
+                    }
+                    trackMsg?.let { Text(it, color = p.primary, fontSize = 12.sp) }
+                }
+            }
+        }
+
+        if (trackedApps.isNotEmpty()) {
+            item {
+                Text("Links rastreados (${trackedApps.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+            items(trackedApps, key = { "trk_${it.id}" }) { app ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = p.surface,
+                    border = BorderStroke(1.dp, p.border),
+                    modifier = Modifier.fillMaxWidth().clickable { onOpenApp(app) },
+                ) {
+                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppIconBox(app = app, size = 44)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(app.name, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(app.source, color = p.primary, fontSize = 11.sp)
+                        }
+                        IconButton(onClick = { onRemoveTracked(app.id) }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Remover", tint = p.muted)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Apps instalados (${matched.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                TextButton(onClick = onRefresh) { Text("Verificar", color = p.primary) }
+            }
+        }
+
+        if (matched.isEmpty()) {
+            item {
+                Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                    Text("Nenhum aplicativo do catálogo está instalado neste aparelho ainda.", color = p.muted, modifier = Modifier.padding(20.dp))
+                }
+            }
+        } else {
+            items(matched, key = { it.id.ifBlank { it.name } }) { app ->
+                val instInfo = installed[app.packageName]
+                val instVer = instInfo?.versionName.orEmpty()
+                val latestVer = latestVersions[app.id.ifBlank { app.packageName }] ?: app.displayVersion
+                val hasUpdate = (app.versionCode > 0 && (instInfo?.versionCode ?: 0L) > 0L && app.versionCode > (instInfo?.versionCode ?: 0L)) ||
+                    isNewerVersion(instVer, latestVer)
+                AppCard(
+                    app = app,
+                    isInstalled = true,
+                    installedVersion = instVer,
+                    updateAvailableVersion = if (hasUpdate) latestVer else null,
+                    onClick = { onOpenApp(app) },
+                )
+            }
+        }
+
+        if (history.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(6.dp))
+                Text("Histórico de downloads (${history.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+            items(history.take(12), key = { "${it.appId}_${it.timestampMs}" }) { item ->
+                Surface(shape = RoundedCornerShape(14.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("${item.appName} (${item.versionName})", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(item.fileName, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("SHA-256: ${item.sha256.take(18)}...", color = p.primary, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfigScreen(
+    themeMode: ThemeMode,
+    accentPreset: AccentPreset,
+    vtApiKey: String,
+    totalAppsCount: Int,
+    installedCount: Int,
+    favoritesCount: Int,
+    trackedCount: Int,
+    downloadsCount: Int,
+    onChangeTheme: (ThemeMode) -> Unit,
+    onChangeAccent: (AccentPreset) -> Unit,
+    onSaveVtKey: (String) -> Unit,
+    config: StoreConfig,
+    storeUpdate: ResolvedApk?,
+    updatingStore: Boolean,
+    onInstallStoreUpdate: (ResolvedApk) -> Unit,
+    onClearCache: () -> Unit,
+    onSupportAd: ((String) -> Unit) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    val context = LocalContext.current
+    var adStatus by remember { mutableStateOf<String?>(null) }
+    var cacheMsg by remember { mutableStateOf<String?>(null) }
+    var sweepBytes by remember { mutableStateOf(CacheSweep.getDownloadsBytes(context)) }
+    var sweepCount by remember { mutableStateOf(CacheSweep.getDownloadsCount(context)) }
+    var sweepMsg by remember { mutableStateOf<String?>(null) }
+    var vtDraft by remember { mutableStateOf(vtApiKey) }
+    var vtSaved by remember { mutableStateOf(false) }
+    var autoCheckEnabled by remember { mutableStateOf(UpdateScheduler.isEnabled(context)) }
+
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Surface(shape = RoundedCornerShape(22.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("WzyPlay", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = p.primary)
+                    Text("Versão ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = p.text, fontSize = 14.sp)
+                    Text("Desenvolvido por ${WzyConfig.DEVELOPER}", color = p.muted, fontSize = 13.sp)
+                    if (storeUpdate != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Button(enabled = !updatingStore, onClick = { onInstallStoreUpdate(storeUpdate) }, shape = RoundedCornerShape(12.dp)) {
+                            Text("Atualizar para ${storeUpdate.versionName}")
+                        }
+                    } else if (config.latestStoreVersion.isNotBlank()) {
+                        Text("Loja atualizada (${config.latestStoreVersion})", color = p.primary, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        // Theme & palette selector
+        item {
+            Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Aparência", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = themeMode == mode,
+                                onClick = { onChangeTheme(mode) },
+                                label = { Text(mode.label) },
+                            )
+                        }
+                    }
+                    Text("Cor de destaque", color = p.muted, fontSize = 12.sp)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(AccentPreset.entries) { preset ->
+                            FilterChip(
+                                selected = accentPreset == preset,
+                                onClick = { onChangeAccent(preset) },
+                                label = { Text(preset.label) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Background update notifications toggle
+        item {
+            Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Notificações de atualização", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(
+                            "Verifica em segundo plano a cada 12h e avisa quando sair nova versão.",
+                            color = p.muted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Switch(
+                        checked = autoCheckEnabled,
+                        onCheckedChange = { enabled ->
+                            autoCheckEnabled = enabled
+                            UpdateScheduler.setEnabled(context, enabled)
+                        },
+                    )
+                }
+            }
+        }
+
+        // VirusTotal optional key + written PT-BR guide
+        item {
+            Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Verificação de segurança (VirusTotal)", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(
+                        "Opcional: consulte o SHA-256 dos APKs em dezenas de antivírus sem enviar o arquivo.\n1. Crie uma conta grátis em virustotal.com.\n2. Abra seu perfil → Chave de API (API key).\n3. Cole a chave abaixo e salve.",
+                        color = p.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    OutlinedTextField(
+                        value = vtDraft,
+                        onValueChange = {
+                            vtDraft = it
+                            vtSaved = false
+                        },
+                        placeholder = { Text("Cole sua API key do VirusTotal...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = {
+                                onSaveVtKey(vtDraft)
+                                vtSaved = true
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Salvar chave")
+                        }
+                        TextButton(onClick = { onOpenUrl("https://www.virustotal.com/gui/join-us") }) {
+                            Text("Obter chave grátis", color = p.primary)
+                        }
+                    }
+                    if (vtSaved) Text("Chave salva localmente no aparelho.", color = p.primary, fontSize = 12.sp)
+                }
+            }
+        }
+
+        // Unity Ads optional support
+        item {
+            Surface(shape = RoundedCornerShape(18.dp), color = p.heroStart, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Apoiar o WzyPlay", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Opcional: assista a um anúncio curto para apoiar o projeto.", color = p.muted, fontSize = 12.sp)
+                    Button(onClick = { onSupportAd { adStatus = it } }, shape = RoundedCornerShape(12.dp)) {
+                        Text("Assistir anúncio opcional")
+                    }
+                    adStatus?.let { Text(it, color = p.primary, fontSize = 12.sp) }
+                }
+            }
+        }
+
+        // Stats overview
+        item {
+            Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Estatísticas da sua loja", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        StatMini("Catálogo", totalAppsCount.toString())
+                        StatMini("Instalados", installedCount.toString())
+                        StatMini("Favoritos", favoritesCount.toString())
+                        StatMini("Rastreados", trackedCount.toString())
+                        StatMini("Downloads", downloadsCount.toString())
+                    }
+                }
+            }
+        }
+
+        // Sweep leftover APKs
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = p.surface,
+                border = BorderStroke(1.dp, p.border),
+                modifier = Modifier.fillMaxWidth().clickable {
+                    val res = CacheSweep.cleanDownloadedApks(context)
+                    sweepBytes = CacheSweep.getDownloadsBytes(context)
+                    sweepCount = CacheSweep.getDownloadsCount(context)
+                    sweepMsg = if (res.filesRemoved > 0) {
+                        "Removidos ${res.filesRemoved} APK(s) • ${ApkInstaller.formatBytes(res.bytesFreed)} liberados."
+                    } else {
+                        "Nenhum APK temporário sobrando."
+                    }
+                },
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Limpeza de APKs baixados", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(
+                        sweepMsg ?: "$sweepCount arquivo(s) • ${ApkInstaller.formatBytes(sweepBytes)} em cache",
+                        color = if (sweepMsg != null) p.primary else p.muted,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = p.surface,
+                border = BorderStroke(1.dp, p.border),
+                modifier = Modifier.fillMaxWidth().clickable {
+                    onClearCache()
+                    cacheMsg = "Cache limpo e catálogo recarregado."
+                },
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Limpar cache offline", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(cacheMsg ?: "Recarrega os dados do catálogo direto do servidor.", color = if (cacheMsg != null) p.primary else p.muted, fontSize = 12.sp)
+                }
+            }
+        }
+
+        item { ActionRow("Site oficial", WzyConfig.WEBSITE_URL) { onOpenUrl(WzyConfig.WEBSITE_URL) } }
+        item { ActionRow("Catálogo WzyPlay-Data", WzyConfig.DATA_REPO_URL) { onOpenUrl(WzyConfig.DATA_REPO_URL) } }
+        item { ActionRow("Sugerir novo aplicativo", WzyConfig.SUBMIT_APP_URL) { onOpenUrl(WzyConfig.SUBMIT_APP_URL) } }
+        item { ActionRow("Política de privacidade", WzyConfig.PRIVACY_URL) { onOpenUrl(WzyConfig.PRIVACY_URL) } }
+
+        item {
+            Text("© 2026 WzyPlay — Todos os direitos reservados a ${WzyConfig.DEVELOPER}.", color = p.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+@Composable
+private fun StatMini(label: String, value: String) {
+    val p = LocalWzyPalette.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = p.primary, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+        Text(label, color = p.muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
+    val p = LocalWzyPalette.current
+    Surface(shape = RoundedCornerShape(16.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(subtitle, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = p.primary, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun AppIconBox(app: AppEntry, size: Int) {
+    val p = LocalWzyPalette.current
+    Box(
+        modifier = Modifier
+            .size(size.dp)
+            .clip(RoundedCornerShape((size * 0.26f).dp))
+            .background(p.surfaceHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (app.icon.startsWith("http")) {
+            AsyncImage(
+                model = app.icon,
+                contentDescription = app.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                app.name.take(1).uppercase(),
+                color = p.primary,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = (size * 0.4f).sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppCard(
+    app: AppEntry,
+    isInstalled: Boolean,
+    isFavorite: Boolean = false,
+    installedVersion: String? = null,
+    updateAvailableVersion: String? = null,
+    onClick: () -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = p.surface,
+        border = BorderStroke(1.dp, if (updateAvailableVersion != null) p.primary else p.border),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AppIconBox(app = app, size = 54)
+
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        app.name,
+                        color = p.text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (isFavorite) Icon(Icons.Filled.Favorite, contentDescription = null, tint = p.primary, modifier = Modifier.size(14.dp))
+                }
+                val s = formatStars(app.stars)
+                Text(
+                    buildString {
+                        append(app.category.ifBlank { "Geral" })
+                        if (app.author.isNotBlank()) append(" • ${app.author}")
+                        if (s.isNotBlank()) append(" • ★ $s")
+                    },
+                    color = p.muted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    when {
+                        updateAvailableVersion != null -> "Atualização: $installedVersion → $updateAvailableVersion"
+                        isInstalled -> "Atualizado${installedVersion?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}"
+                        else -> app.description.ifBlank { app.displayVersion }
+                    },
+                    color = if (updateAvailableVersion != null || isInstalled) p.primary else p.muted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = p.muted)
+        }
+    }
+}
+
+@Composable
+private fun AppDetailScreen(
+    app: AppEntry,
+    relatedApps: List<AppEntry>,
+    installedInfo: InstalledAppInfo?,
+    isFavorite: Boolean,
+    vtApiKey: String,
+    onToggleFavorite: () -> Unit,
+    onDownloadRecorded: (DownloadRecord) -> Unit,
+    onOpenRelated: (AppEntry) -> Unit,
+    repo: CatalogRepository,
+    onBack: () -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var resolving by remember { mutableStateOf(false) }
+    var variants by remember { mutableStateOf<List<ResolvedApk>>(emptyList()) }
+    var selectedVariant by remember { mutableStateOf<ResolvedApk?>(null) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0f) }
+    var lastSha256 by remember { mutableStateOf(app.sha256.takeIf { it.isNotBlank() }) }
+    var inspection by remember { mutableStateOf<ApkInspectionReport?>(null) }
+    var vtStatus by remember { mutableStateOf<String?>(null) }
+    var vtChecking by remember { mutableStateOf(false) }
+    var fullscreenImage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(app) {
+        resolving = true
+        statusText = null
+        vtStatus = null
+        lastSha256 = app.sha256.takeIf { it.isNotBlank() }
+        repo.resolveRelease(app)
+            .onSuccess { rel ->
+                variants = rel.variants
+                selectedVariant = rel.preferred
+            }
+            .onFailure { statusText = it.message ?: "Download indisponível." }
+        resolving = false
+    }
+
+    if (fullscreenImage != null) {
+        Dialog(
+            onDismissRequest = { fullscreenImage = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(p.bg.copy(alpha = 0.96f))
+                    .clickable { fullscreenImage = null },
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = fullscreenImage,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                )
+            }
+        }
+    }
+
+    Scaffold(
+        containerColor = p.bg,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg),
+                title = { Text(app.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = p.text) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = p.text)
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            val shareText = "${app.name} no WzyPlay\n${app.repoUrl.ifBlank { WzyConfig.WEBSITE_URL }}"
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(sendIntent, "Compartilhar ${app.name}")) }
+                        },
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = "Compartilhar", tint = p.muted)
+                    }
+                    IconButton(onClick = onToggleFavorite) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = "Favoritar",
+                            tint = if (isFavorite) p.primary else p.muted,
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        val resolved = selectedVariant
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    AppIconBox(app = app, size = 76)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(app.name, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            buildString {
+                                append(app.author.ifBlank { "Desenvolvedor independente" })
+                                if (app.source.isNotBlank()) append(" • ${app.source}")
+                            },
+                            color = p.primary,
+                            fontSize = 13.sp,
+                        )
+                        val s = formatStars(app.stars)
+                        Text(
+                            buildString {
+                                append(app.category.ifBlank { "Geral" })
+                                append(" • ${resolved?.versionName ?: app.displayVersion}")
+                                if (s.isNotBlank()) append(" • ★ $s")
+                            },
+                            color = p.muted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+            }
+
+            if (variants.size > 1) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Arquitetura / variante do APK", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(variants, key = { it.downloadUrl }) { v ->
+                                FilterChip(
+                                    selected = selectedVariant?.downloadUrl == v.downloadUrl,
+                                    onClick = { selectedVariant = v },
+                                    label = {
+                                        Text("${v.abiLabel} • ${ApkInstaller.formatBytes(v.sizeBytes)}", fontSize = 12.sp)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        enabled = !resolving && !downloading && resolved != null,
+                        onClick = {
+                            val target = resolved ?: return@Button
+                            scope.launch {
+                                downloading = true
+                                progress = 0f
+                                statusText = "Baixando ${target.fileName}..."
+                                ApkInstaller.downloadApk(
+                                    context = context,
+                                    client = repo.client,
+                                    url = target.downloadUrl,
+                                    fileName = target.fileName,
+                                    wifiOnly = LocalPrefs(context).isWifiOnly(),
+                                    onProgress = { progress = it },
+                                ).onSuccess { dl ->
+                                    lastSha256 = dl.sha256
+                                    ApkInspector.inspect(context, dl.file)
+                                        .onSuccess { inspection = it }
+                                    onDownloadRecorded(
+                                        DownloadRecord(
+                                            appId = app.id.ifBlank { app.name },
+                                            appName = app.name,
+                                            versionName = target.versionName,
+                                            fileName = target.fileName,
+                                            sha256 = dl.sha256,
+                                            timestampMs = System.currentTimeMillis(),
+                                        ),
+                                    )
+                                    statusText = "Concluído (${ApkInstaller.formatBytes(dl.sizeBytes)}). Abrindo instalador..."
+                                    BundleInstaller.installPackageOrBundle(context, dl.file)
+                                        .onFailure { statusText = "Erro ao abrir instalador: ${it.message}" }
+                                }.onFailure { err ->
+                                    statusText = err.message ?: "Falha no download."
+                                }
+                                downloading = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Text(
+                            when {
+                                resolving -> "Verificando release..."
+                                downloading -> "Baixando ${(progress * 100).toInt()}%"
+                                installedInfo != null -> "Atualizar / Reinstalar"
+                                else -> "Baixar e instalar APK"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                        )
+                    }
+
+                    if (downloading) {
+                        LinearProgressIndicator(progress = { progress }, color = p.primary, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)))
+                    }
+                    if (resolved != null) {
+                        Text("Arquivo: ${resolved.fileName} (${resolved.abiLabel}) • ${ApkInstaller.formatBytes(resolved.sizeBytes)}", color = p.muted, fontSize = 12.sp)
+                    }
+                    statusText?.let { Text(it, color = p.primary, fontSize = 12.sp) }
+                    inspection?.let { rep ->
+                        Surface(shape = RoundedCornerShape(14.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("Inspeção do APK", color = p.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("SDK: min ${rep.minSdk} • target ${rep.targetSdk} • ABIs: ${rep.abis.joinToString(", ")}", color = p.muted, fontSize = 11.sp)
+                                when (rep.signatureMatchesInstalled) {
+                                    true -> Text("Assinatura compatível com o app instalado", color = p.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    false -> Text("Assinatura diferente do app instalado (pode exigir desinstalar antes)", color = MaterialTheme.colorScheme.error, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    null -> Text("App ainda não instalado neste aparelho", color = p.muted, fontSize = 11.sp)
+                                }
+                                if (rep.certSha256.isNotBlank()) {
+                                    Text("Certificado: ${rep.certSha256.take(29)}...", color = p.muted, fontSize = 10.sp)
+                                }
+                                Text(
+                                    if (rep.sensitivePermissions.isEmpty()) "Permissões sensíveis: nenhuma (${rep.permissions.size} total)"
+                                    else "Permissões sensíveis (${rep.sensitivePermissions.size}/${rep.permissions.size}): ${rep.sensitivePermissions.joinToString(", ") { it.substringAfterLast('.') }}",
+                                    color = if (rep.sensitivePermissions.isEmpty()) p.primary else p.text,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        }
+                    }
+                    lastSha256?.let { hash ->
+                        Surface(shape = RoundedCornerShape(12.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("SHA-256", color = p.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(hash, color = p.muted, fontSize = 11.sp)
+                                OutlinedButton(
+                                    enabled = !vtChecking,
+                                    onClick = {
+                                        scope.launch {
+                                            vtChecking = true
+                                            vtStatus = "Consultando VirusTotal..."
+                                            VirusTotalClient.lookupSha256(repo.client, vtApiKey, hash)
+                                                .onSuccess { vtStatus = it.statusText }
+                                                .onFailure { vtStatus = it.message ?: "Erro ao consultar." }
+                                            vtChecking = false
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
+                                    Text(if (vtChecking) "Consultando..." else "Verificar no VirusTotal", fontSize = 12.sp)
+                                }
+                                vtStatus?.let { Text(it, color = p.primary, fontSize = 12.sp) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (app.screenshots.isNotEmpty()) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(app.screenshots.take(8)) { img ->
+                            AsyncImage(
+                                model = img,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .width(180.dp)
+                                    .height(310.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(p.surfaceHigh)
+                                    .clickable { fullscreenImage = img },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Sobre este app", color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(app.description.ifBlank { "Sem descrição cadastrada." }, color = p.muted, fontSize = 14.sp, lineHeight = 20.sp)
+                        if (app.packageName.isNotBlank()) Text("Pacote: ${app.packageName}", color = p.muted, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            if (resolved != null && resolved.notes.isNotBlank()) {
+                item {
+                    Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Novidades da versão", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(resolved.notes.take(800), color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
+                        }
+                    }
+                }
+            }
+
+            if (app.repoUrl.startsWith("http")) {
+                item {
+                    OutlinedButton(
+                        onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.repoUrl))) } },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("Abrir fonte oficial")
+                    }
+                }
+            }
+
+            if (relatedApps.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Aplicativos relacionados", color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(relatedApps, key = { "rel_${it.id}_${it.name}" }) { relApp ->
+                                CompactAppCard(app = relApp, onClick = { onOpenRelated(relApp) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

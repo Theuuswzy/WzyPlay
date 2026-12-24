@@ -1,0 +1,155 @@
+package com.wzyplay.store.data
+
+import android.content.Context
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class DownloadRecord(
+    val appId: String,
+    val appName: String,
+    val versionName: String,
+    val fileName: String,
+    val sha256: String,
+    val timestampMs: Long,
+)
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("Sistema"),
+    LIGHT("Claro"),
+    TWILIGHT("Crepúsculo"),
+    DARK("Escuro"),
+    OLED("OLED"),
+}
+
+enum class AccentPreset(val label: String) {
+    EMERALD("Esmeralda"),
+    OCEAN("Oceano"),
+    AMBER("Âmbar"),
+    VIOLET("Violeta"),
+}
+
+class LocalPrefs(context: Context) {
+
+    private val prefs = context.getSharedPreferences("wzyplay_prefs", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun getFavorites(): Set<String> =
+        prefs.getStringSet(KEY_FAVORITES, emptySet())?.toSet() ?: emptySet()
+
+    fun toggleFavorite(appId: String): Set<String> {
+        val updated = getFavorites().toMutableSet()
+        if (!updated.add(appId)) updated.remove(appId)
+        prefs.edit().putStringSet(KEY_FAVORITES, updated).apply()
+        return updated
+    }
+
+    fun getThemeMode(): ThemeMode {
+        val raw = prefs.getString(KEY_THEME, ThemeMode.DARK.name)
+        return runCatching { ThemeMode.valueOf(raw ?: ThemeMode.DARK.name) }.getOrDefault(ThemeMode.DARK)
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME, mode.name).apply()
+    }
+
+    fun getAccentPreset(): AccentPreset {
+        val raw = prefs.getString(KEY_ACCENT, AccentPreset.EMERALD.name)
+        return runCatching { AccentPreset.valueOf(raw ?: AccentPreset.EMERALD.name) }.getOrDefault(AccentPreset.EMERALD)
+    }
+
+    fun setAccentPreset(preset: AccentPreset) {
+        prefs.edit().putString(KEY_ACCENT, preset.name).apply()
+    }
+
+    fun getVirusTotalKey(): String = prefs.getString(KEY_VT_KEY, "").orEmpty()
+
+    fun setVirusTotalKey(key: String) {
+        prefs.edit().putString(KEY_VT_KEY, key.trim()).apply()
+    }
+
+    fun getGithubToken(): String = prefs.getString(KEY_GH_TOKEN, "").orEmpty()
+
+    fun setGithubToken(token: String) {
+        prefs.edit().putString(KEY_GH_TOKEN, token.trim()).apply()
+    }
+
+    fun isCompactMode(): Boolean = prefs.getBoolean(KEY_COMPACT, false)
+    fun setCompactMode(v: Boolean) { prefs.edit().putBoolean(KEY_COMPACT, v).apply() }
+
+    fun isWifiOnly(): Boolean = prefs.getBoolean(KEY_WIFI_ONLY, false)
+    fun setWifiOnly(v: Boolean) { prefs.edit().putBoolean(KEY_WIFI_ONLY, v).apply() }
+
+    fun isModernLayout(): Boolean = prefs.getBoolean(KEY_MODERN, true)
+    fun setModernLayout(v: Boolean) { prefs.edit().putBoolean(KEY_MODERN, v).apply() }
+
+    fun getAdsWatched(): Int = prefs.getInt(KEY_ADS_WATCHED, 0)
+    fun incrementAdsWatched(): Int {
+        val next = getAdsWatched() + 1
+        prefs.edit().putInt(KEY_ADS_WATCHED, next).apply()
+        return next
+    }
+
+    fun clearHistory() {
+        prefs.edit().remove(KEY_HISTORY).apply()
+    }
+
+    fun getAiProviderName(): String = prefs.getString(KEY_AI_PROVIDER, "GEMINI").orEmpty()
+    fun setAiProviderName(v: String) { prefs.edit().putString(KEY_AI_PROVIDER, v).apply() }
+
+    fun getAiKey(): String = prefs.getString(KEY_AI_KEY, "").orEmpty()
+    fun setAiKey(v: String) { prefs.edit().putString(KEY_AI_KEY, v.trim()).apply() }
+
+    fun getAiModel(): String = prefs.getString(KEY_AI_MODEL, "").orEmpty()
+    fun setAiModel(v: String) { prefs.edit().putString(KEY_AI_MODEL, v.trim()).apply() }
+
+    fun isAiStarEnabled(): Boolean = prefs.getBoolean(KEY_AI_STAR, true)
+    fun setAiStarEnabled(v: Boolean) { prefs.edit().putBoolean(KEY_AI_STAR, v).apply() }
+
+    fun isPillBar(): Boolean = prefs.getBoolean(KEY_PILL_BAR, true)
+    fun setPillBar(v: Boolean) { prefs.edit().putBoolean(KEY_PILL_BAR, v).apply() }
+
+    fun getBarScale(): Float = prefs.getFloat(KEY_BAR_SCALE, 1.0f).coerceIn(0.85f, 1.15f)
+    fun setBarScale(v: Float) { prefs.edit().putFloat(KEY_BAR_SCALE, v.coerceIn(0.85f, 1.15f)).apply() }
+
+    fun getFontScale(): Float = prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.2f)
+    fun setFontScale(v: Float) { prefs.edit().putFloat(KEY_FONT_SCALE, v.coerceIn(0.85f, 1.2f)).apply() }
+
+    fun isTabEnabled(key: String, default: Boolean = false): Boolean = prefs.getBoolean("tab_$key", default)
+    fun setTabEnabled(key: String, v: Boolean) { prefs.edit().putBoolean("tab_$key", v).apply() }
+
+    fun getHistory(): List<DownloadRecord> {
+        val raw = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<DownloadRecord>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    fun addHistory(record: DownloadRecord): List<DownloadRecord> {
+        val updated = (listOf(record) + getHistory().filterNot {
+            it.appId == record.appId && it.fileName == record.fileName
+        }).take(30)
+        prefs.edit().putString(KEY_HISTORY, json.encodeToString(updated)).apply()
+        return updated
+    }
+
+    private companion object {
+        const val KEY_FAVORITES = "favorites"
+        const val KEY_HISTORY = "download_history"
+        const val KEY_THEME = "theme_mode"
+        const val KEY_ACCENT = "accent_preset"
+        const val KEY_VT_KEY = "virustotal_key"
+        const val KEY_GH_TOKEN = "github_token"
+        const val KEY_COMPACT = "compact_mode"
+        const val KEY_WIFI_ONLY = "wifi_only"
+        const val KEY_MODERN = "modern_layout"
+        const val KEY_ADS_WATCHED = "ads_watched"
+        const val KEY_AI_PROVIDER = "ai_provider"
+        const val KEY_AI_KEY = "ai_key"
+        const val KEY_AI_MODEL = "ai_model"
+        const val KEY_AI_STAR = "ai_star_enabled"
+        const val KEY_PILL_BAR = "pill_bar_style"
+        const val KEY_BAR_SCALE = "bar_scale"
+        const val KEY_FONT_SCALE = "font_scale"
+    }
+}
