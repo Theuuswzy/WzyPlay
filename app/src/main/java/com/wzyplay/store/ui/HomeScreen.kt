@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +111,9 @@ fun ExpressiveHomeScreen(
     expandingIndex: Boolean,
     indexError: String?,
     favorites: Set<String>,
+    hiddenApps: Set<String> = emptySet(),
+    customPacks: List<CustomAppPack> = emptyList(),
+    refreshMascot: MascotKind = MascotKind.CAT,
     installed: Map<String, InstalledAppInfo>,
     activeDownloads: List<ActiveDownload>,
     updatesCount: Int,
@@ -127,6 +131,8 @@ fun ExpressiveHomeScreen(
     onOpenGuardian: () -> Unit = {},
     onOpenReleases: () -> Unit = {},
     onOpenWrapped: () -> Unit = {},
+    onOpenPack: (AppPackView) -> Unit = {},
+    onCreatePack: () -> Unit = {},
     onOpenDownloadsSheet: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSubmitApp: () -> Unit,
@@ -146,12 +152,16 @@ fun ExpressiveHomeScreen(
     var showSortMenu by remember { mutableStateOf(false) }
     var visibleLimit by remember(selectedCategory, selectedOs, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
 
-    val categories = remember(apps) {
-        listOf("Início") + apps.map { it.category.ifBlank { "Utilitários" } }.distinct().sorted()
+    val visibleCatalog = remember(apps, hiddenApps) {
+        if (hiddenApps.isEmpty()) apps else apps.filterNot { hiddenApps.contains(it.id.ifBlank { it.name }) }
     }
 
-    val sortedApps = remember(apps, selectedCategory, selectedOs, onlyFavorites, onlyInstalled, sortOption, favorites, installed) {
-        val base = apps.filter { app ->
+    val categories = remember(visibleCatalog) {
+        listOf("Início") + visibleCatalog.map { it.category.ifBlank { "Utilitários" } }.distinct().sorted()
+    }
+
+    val sortedApps = remember(visibleCatalog, selectedCategory, selectedOs, onlyFavorites, onlyInstalled, sortOption, favorites, installed) {
+        val base = visibleCatalog.filter { app ->
             val matchCat = selectedCategory == "Início" || app.category.equals(selectedCategory, ignoreCase = true)
             val matchFav = !onlyFavorites || favorites.contains(app.id.ifBlank { app.name })
             val matchInst = !onlyInstalled || installed.containsKey(app.packageName)
@@ -223,10 +233,32 @@ fun ExpressiveHomeScreen(
         prevOffset = curOff
     }
 
+    val packs = remember(visibleCatalog, customPacks) { buildRecommendedPacks(visibleCatalog, customPacks) }
+    val pullState = rememberPullToRefreshState()
+
     Box(modifier = Modifier.fillMaxSize()) {
     PullToRefreshBox(
+        state = pullState,
         isRefreshing = expandingIndex,
         onRefresh = onRetryIndex,
+        indicator = {
+            if (expandingIndex || pullState.distanceFraction > 0.08f) {
+                Surface(
+                    shape = CircleShape,
+                    color = p.surface,
+                    border = BorderStroke(1.5.dp, p.primary),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
+                        .size(54.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        PixelMascot(refreshMascot, size = 34.dp)
+                    }
+                }
+            }
+        },
         modifier = Modifier.fillMaxSize(),
     ) {
     LazyColumn(
@@ -805,6 +837,57 @@ fun ExpressiveHomeScreen(
                         },
                         onOpenApp = onOpenApp,
                     )
+                }
+            }
+
+            // 9b. "Pacotes recomendados" + "+ Criar pacote"
+            if (packs.isNotEmpty()) {
+                item(key = "recommended_packs") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text("Pacotes recomendados", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                                Text("Coleções de apps prontos para instalar", color = p.muted, fontSize = 12.sp)
+                            }
+                            TextButton(onClick = { WzySounds.tap(); onCreatePack() }) {
+                                Text("+ Criar", color = p.primary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(packs, key = { it.id }) { pack ->
+                                Surface(
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = pack.color,
+                                    modifier = Modifier.width(172.dp).height(152.dp).clickable {
+                                        WzySounds.tap()
+                                        onOpenPack(pack)
+                                    },
+                                ) {
+                                    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                pack.apps.take(2).forEach { a -> HomeAppIcon(app = a, size = 36) }
+                                            }
+                                            Surface(color = Color.White.copy(alpha = 0.2f), shape = RoundedCornerShape(999.dp)) {
+                                                Text(pack.badge, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                                            }
+                                        }
+                                        Column {
+                                            Text(pack.title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${pack.apps.size} aplicativos", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

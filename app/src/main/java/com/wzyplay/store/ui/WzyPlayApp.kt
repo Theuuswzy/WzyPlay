@@ -1,5 +1,6 @@
 package com.wzyplay.store.ui
 
+import com.wzyplay.store.platform.AutoTranslator
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -111,10 +112,16 @@ fun WzyPlayApp(
     themeMode: ThemeMode,
     accentPreset: AccentPreset,
     customAccentArgb: Int,
+    materialYou: Boolean = false,
+    fullscreenMode: Boolean = false,
+    fontStyle: FontStylePreset = FontStylePreset.DEFAULT,
     fontScale: Float,
     onChangeTheme: (ThemeMode) -> Unit,
     onChangeAccent: (AccentPreset) -> Unit,
     onChangeCustomAccent: (Int) -> Unit,
+    onToggleMaterialYou: () -> Unit = {},
+    onToggleFullscreen: () -> Unit = {},
+    onChangeFontStyle: (FontStylePreset) -> Unit = {},
     onChangeFontScale: (Float) -> Unit,
 ) {
     val p = LocalWzyPalette.current
@@ -148,6 +155,16 @@ fun WzyPlayApp(
     var wifiOnly by remember { mutableStateOf(prefs.isWifiOnly()) }
     var modernLayout by remember { mutableStateOf(prefs.isModernLayout()) }
     var performanceMode by remember { mutableStateOf(prefs.isPerformanceMode()) }
+    var glassBar by remember { mutableStateOf(prefs.isGlassBar()) }
+    var refreshMascot by remember {
+        mutableStateOf(runCatching { MascotKind.valueOf(prefs.getRefreshMascotName()) }.getOrDefault(MascotKind.CAT))
+    }
+    var hiddenApps by remember { mutableStateOf(prefs.getHiddenApps()) }
+    var ignoredUpdates by remember { mutableStateOf(prefs.getIgnoredUpdates()) }
+    var customPacks by remember { mutableStateOf(prefs.getCustomPacks()) }
+    var activePackSheet by remember { mutableStateOf<AppPackView?>(null) }
+    var showCreatePackSheet by remember { mutableStateOf(false) }
+    var developerFilter by remember { mutableStateOf<String?>(null) }
     var pillBarStyle by remember { mutableStateOf(prefs.isPillBar()) }
     var barScale by remember { mutableStateOf(prefs.getBarScale()) }
     var aiStarEnabled by remember { mutableStateOf(prefs.isAiStarEnabled()) }
@@ -546,8 +563,10 @@ fun WzyPlayApp(
             apps.filter { it.platform.equals("TV", ignoreCase = true) }.ifEmpty { ExtraCatalogs.tvApps }
         }
 
-        val outdatedList = remember(apps, installed, latestVersions) {
+        val outdatedList = remember(apps, installed, latestVersions, ignoredUpdates) {
             apps.filter { app ->
+                val appKey = app.id.ifBlank { app.name }
+                if (ignoredUpdates.contains(appKey)) return@filter false
                 val inst = installed[app.packageName] ?: return@filter false
                 val available = latestVersions[app.id.ifBlank { app.packageName }] ?: app.displayVersion
                 isNewerVersion(inst.versionName, available)
@@ -574,9 +593,12 @@ fun WzyPlayApp(
                 expandingIndex = expandingIndex,
                 indexError = indexError,
                 favorites = favorites,
+                hiddenApps = hiddenApps,
+                customPacks = customPacks,
+                refreshMascot = refreshMascot,
                 installed = installed,
                 activeDownloads = combinedDownloads,
-                updatesCount = updatesCount,
+                updatesCount = outdatedList.size,
                 firstUpdateApp = outdatedList.firstOrNull(),
                 searchHint = "Buscar aplicativos...",
                 showOsFilters = false,
@@ -591,6 +613,8 @@ fun WzyPlayApp(
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenReleases = { showReleasesScreen = true },
                 onOpenWrapped = { showWrappedScreen = true },
+                onOpenPack = { activePackSheet = it },
+                onCreatePack = { showCreatePackSheet = true },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = {
@@ -675,6 +699,9 @@ fun WzyPlayApp(
             )
             StoreTab.ABOUT -> AboutWzyScreen(
                 adsWatched = adsWatched,
+                installedCount = installed.size,
+                favoritesCount = favorites.size,
+                downloadsCount = history.size,
                 showBackButton = false,
                 onSupportAd = { onStatus ->
                     UnitySupport.showOptionalSupportAd(context, activity) { msg ->
@@ -801,8 +828,14 @@ fun WzyPlayApp(
                 themeMode = themeMode,
                 accentPreset = accentPreset,
                 customAccentArgb = customAccentArgb,
+                materialYou = materialYou,
+                fullscreenMode = fullscreenMode,
+                glassBar = glassBar,
+                fontStyle = fontStyle,
                 fontScale = fontScale,
                 barScale = barScale,
+                refreshMascot = refreshMascot,
+                hiddenAppsCount = hiddenApps.size,
                 compactMode = compactMode,
                 wifiOnly = wifiOnly,
                 modernLayout = modernLayout,
@@ -827,10 +860,25 @@ fun WzyPlayApp(
                 onChangeTheme = onChangeTheme,
                 onChangeAccent = onChangeAccent,
                 onChangeCustomAccent = onChangeCustomAccent,
+                onToggleMaterialYou = onToggleMaterialYou,
+                onToggleFullscreen = onToggleFullscreen,
+                onToggleGlassBar = {
+                    glassBar = !glassBar
+                    prefs.setGlassBar(glassBar)
+                },
+                onChangeFontStyle = onChangeFontStyle,
                 onChangeFontScale = onChangeFontScale,
                 onChangeBarScale = { sc ->
                     barScale = sc
                     prefs.setBarScale(sc)
+                },
+                onChangeRefreshMascot = { kind ->
+                    refreshMascot = kind
+                    prefs.setRefreshMascotName(kind.name)
+                },
+                onRestoreHiddenApps = {
+                    prefs.clearHiddenApps()
+                    hiddenApps = emptySet()
                 },
                 onToggleCompact = {
                     compactMode = !compactMode
@@ -951,7 +999,7 @@ fun WzyPlayApp(
             ) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = p.surface.copy(alpha = 0.94f),
+                color = if (glassBar) p.surface.copy(alpha = 0.80f) else p.surface,
                 border = BorderStroke(1.dp, p.border),
                 shadowElevation = 10.dp,
             ) {
@@ -1216,16 +1264,77 @@ fun WzyPlayApp(
                     relatedApps = related,
                     installedInfo = installed[currentApp.packageName],
                     isFavorite = favorites.contains(appKey),
+                    isUpdateIgnored = ignoredUpdates.contains(appKey),
                     vtApiKey = prefs.getVirusTotalKey(),
                     onToggleFavorite = {
                         WzySounds.pop()
                         favorites = prefs.toggleFavorite(appKey)
+                    },
+                    onToggleIgnoreUpdate = {
+                        WzySounds.tap()
+                        ignoredUpdates = prefs.toggleIgnoredUpdate(appKey)
+                    },
+                    onHideApp = {
+                        WzySounds.pop()
+                        hiddenApps = prefs.toggleHiddenApp(appKey)
+                        selectedApp = null
+                    },
+                    onOpenDeveloper = { dev ->
+                        if (dev.isNotBlank()) developerFilter = dev
                     },
                     onDownloadRecorded = { rec -> history = prefs.addHistory(rec) },
                     onOpenRelated = { selectedApp = it },
                     repo = repo,
                     onBack = { selectedApp = null },
                 )
+            }
+        }
+
+        // Pack Detail & Create Pack Sheets
+        activePackSheet?.let { pack ->
+            PackDetailSheet(
+                pack = pack,
+                onInstallAll = { list -> list.forEach { startQuickDownload(it) } },
+                onOpenApp = { selectedApp = it },
+                onDeleteCustom = { id -> customPacks = prefs.removeCustomPack(id) },
+                onDismiss = { activePackSheet = null },
+            )
+        }
+        if (showCreatePackSheet) {
+            CreatePackSheet(
+                apps = androidApps,
+                onSavePack = { pack -> customPacks = prefs.addCustomPack(pack) },
+                onDismiss = { showCreatePackSheet = false },
+            )
+        }
+
+        // Developer Apps Sheet (tap developer name on AppDetailScreen)
+        developerFilter?.let { devName ->
+            val devApps = remember(apps, devName) {
+                apps.filter { it.author.equals(devName, ignoreCase = true) }
+            }
+            ModalBottomSheet(onDismissRequest = { developerFilter = null }, containerColor = p.surface) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Apps de $devName", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                    Text("${devApps.size} aplicativo(s) no catálogo", color = p.muted, fontSize = 12.sp)
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(devApps, key = { "dev_${it.id}_${it.name}" }) { devApp ->
+                            AppCard(
+                                app = devApp,
+                                isInstalled = installed.containsKey(devApp.packageName),
+                                isFavorite = favorites.contains(devApp.id.ifBlank { devApp.name }),
+                                onClick = {
+                                    developerFilter = null
+                                    selectedApp = devApp
+                                },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
             }
         }
 
@@ -2004,7 +2113,7 @@ private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AppIconBox(app: AppEntry, size: Int) {
+internal fun AppIconBox(app: AppEntry, size: Int) {
     val p = LocalWzyPalette.current
     Box(
         modifier = Modifier
@@ -2103,8 +2212,12 @@ private fun AppDetailScreen(
     relatedApps: List<AppEntry>,
     installedInfo: InstalledAppInfo?,
     isFavorite: Boolean,
+    isUpdateIgnored: Boolean = false,
     vtApiKey: String,
     onToggleFavorite: () -> Unit,
+    onToggleIgnoreUpdate: () -> Unit = {},
+    onHideApp: () -> Unit = {},
+    onOpenDeveloper: (String) -> Unit = {},
     onDownloadRecorded: (DownloadRecord) -> Unit,
     onOpenRelated: (AppEntry) -> Unit,
     repo: CatalogRepository,
@@ -2115,6 +2228,8 @@ private fun AppDetailScreen(
     val scope = rememberCoroutineScope()
 
     var resolving by remember { mutableStateOf(false) }
+    var allReleases by remember { mutableStateOf<List<ResolvedRelease>>(emptyList()) }
+    var selectedReleaseIdx by remember { mutableStateOf(0) }
     var variants by remember { mutableStateOf<List<ResolvedApk>>(emptyList()) }
     var selectedVariant by remember { mutableStateOf<ResolvedApk?>(null) }
     var statusText by remember { mutableStateOf<String?>(null) }
@@ -2125,16 +2240,40 @@ private fun AppDetailScreen(
     var vtStatus by remember { mutableStateOf<String?>(null) }
     var vtChecking by remember { mutableStateOf(false) }
     var fullscreenIndex by remember { mutableStateOf<Int?>(null) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var translatedDesc by remember(app.id, app.description) { mutableStateOf(app.description) }
+    var translatedNotes by remember(app.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(app.id, app.description) {
+        if (app.description.isNotBlank() && !AutoTranslator.looksPortuguese(app.description)) {
+            translatedDesc = AutoTranslator.ensurePortuguese(repo.client, app.description)
+        }
+    }
+
+    LaunchedEffect(selectedVariant?.notes) {
+        val rawNotes = selectedVariant?.notes.orEmpty()
+        if (rawNotes.isBlank()) {
+            translatedNotes = null
+        } else {
+            val clean = formatReleaseNotes(rawNotes)
+            translatedNotes = if (AutoTranslator.looksPortuguese(clean)) clean else AutoTranslator.ensurePortuguese(repo.client, clean)
+        }
+    }
 
     LaunchedEffect(app) {
         resolving = true
         statusText = null
         vtStatus = null
+        selectedReleaseIdx = 0
         lastSha256 = app.sha256.takeIf { it.isNotBlank() }
-        repo.resolveRelease(app)
-            .onSuccess { rel ->
-                variants = rel.variants
-                selectedVariant = rel.preferred
+        repo.resolveAllReleases(app)
+            .onSuccess { rels ->
+                allReleases = rels
+                val first = rels.firstOrNull()
+                if (first != null) {
+                    variants = first.variants
+                    selectedVariant = first.preferred
+                }
             }
             .onFailure { statusText = it.message ?: "Download indisponível." }
         resolving = false
@@ -2219,6 +2358,29 @@ private fun AppDetailScreen(
                             tint = if (isFavorite) p.primary else p.muted,
                         )
                     }
+                    Box {
+                        IconButton(onClick = { showOverflowMenu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Mais opções", tint = p.muted)
+                        }
+                        DropdownMenu(expanded = showOverflowMenu, onDismissRequest = { showOverflowMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(if (isUpdateIgnored) "Reativar avisos de atualização" else "Ignorar atualizações") },
+                                leadingIcon = { Icon(Icons.Filled.NotificationsOff, null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onToggleIgnoreUpdate()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ocultar aplicativo da loja") },
+                                leadingIcon = { Icon(Icons.Filled.VisibilityOff, null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onHideApp()
+                                },
+                            )
+                        }
+                    }
                 },
             )
         },
@@ -2241,6 +2403,10 @@ private fun AppDetailScreen(
                             },
                             color = p.primary,
                             fontSize = 13.sp,
+                            modifier = Modifier.clickable(enabled = app.author.isNotBlank()) {
+                                WzySounds.tap()
+                                onOpenDeveloper(app.author)
+                            },
                         )
                         val s = formatStars(app.stars)
                         Text(
@@ -2275,6 +2441,28 @@ private fun AppDetailScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DetailInfoTile("Tamanho", sizeText, Modifier.weight(1f))
                         DetailInfoTile("Popularidade", if (app.stars > 0) "★ $starsText" else starsText, Modifier.weight(1f))
+                    }
+                }
+            }
+
+            if (allReleases.size > 1) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Versões disponíveis (${allReleases.size})", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsIndexed(allReleases) { idx, rel ->
+                                FilterChip(
+                                    selected = selectedReleaseIdx == idx,
+                                    onClick = {
+                                        WzySounds.tap()
+                                        selectedReleaseIdx = idx
+                                        variants = rel.variants
+                                        selectedVariant = rel.preferred
+                                    },
+                                    label = { Text(rel.versionName.ifBlank { "v${idx + 1}" }, fontSize = 12.sp) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2492,7 +2680,7 @@ private fun AppDetailScreen(
                 Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Sobre este app", color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(app.description.ifBlank { "Sem descrição cadastrada." }, color = p.muted, fontSize = 14.sp, lineHeight = 20.sp)
+                        Text(translatedDesc.ifBlank { "Sem descrição cadastrada." }, color = p.muted, fontSize = 14.sp, lineHeight = 20.sp)
                         if (app.packageName.isNotBlank()) Text("Pacote: ${app.packageName}", color = p.muted, fontSize = 12.sp)
                     }
                 }
@@ -2500,7 +2688,7 @@ private fun AppDetailScreen(
 
             if (resolved != null && resolved.notes.isNotBlank()) {
                 item {
-                    val cleanNotes = remember(resolved.notes) { formatReleaseNotes(resolved.notes) }
+                    val cleanNotes = translatedNotes ?: remember(resolved.notes) { formatReleaseNotes(resolved.notes) }
                     Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("O que há de novo", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)

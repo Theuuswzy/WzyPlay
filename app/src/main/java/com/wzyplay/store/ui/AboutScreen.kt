@@ -1,6 +1,15 @@
 package com.wzyplay.store.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,8 +25,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,9 +46,21 @@ private val WzyFaqs = listOf(
     "Como atualizar o próprio WzyPlay?" to "Quando uma nova versão é publicada, o app avisa automaticamente e instala por cima sem perder seus favoritos.",
 )
 
+private data class HallBadge(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val unlocked: Boolean,
+    val tint: Color,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutWzyScreen(
     adsWatched: Int,
+    installedCount: Int = 0,
+    favoritesCount: Int = 0,
+    downloadsCount: Int = 0,
     showBackButton: Boolean = true,
     onSupportAd: ((String) -> Unit) -> Unit,
     onOpenReleases: () -> Unit = {},
@@ -51,8 +75,110 @@ fun AboutWzyScreen(
     var adMsg by remember { mutableStateOf<String?>(null) }
     var showFaqList by remember { mutableStateOf(false) }
     var expandedFaq by remember { mutableStateOf<Int?>(null) }
+    var coinFlipped by remember { mutableStateOf(false) }
+    var showHallOfFame by remember { mutableStateOf(false) }
+
     val adProgress = ((adsWatched % 3) / 3f).coerceIn(0f, 1f)
     val remaining = 3 - (adsWatched % 3)
+
+    // Pulsing living aura behind the 3D coin
+    val pulseTransition = rememberInfiniteTransition(label = "emblemPulse")
+    val auraScale by pulseTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "auraScale",
+    )
+    val coinRotation by animateFloatAsState(
+        targetValue = if (coinFlipped) 180f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "coinFlip",
+    )
+
+    val badges = remember(adsWatched, installedCount, favoritesCount, downloadsCount) {
+        listOf(
+            HallBadge("Explorador WzyPlay", "Instalou ou sincronizou apps da loja", Icons.Filled.Explore, installedCount >= 1 || downloadsCount >= 1, Color(0xFF4CD964)),
+            HallBadge("Colecionador", "Salvou 3 ou mais apps nos favoritos", Icons.Filled.Favorite, favoritesCount >= 3, Color(0xFFFF6B8B)),
+            HallBadge("Caçador de Releases", "Realizou 5+ downloads pelo WzyPlay", Icons.Filled.DownloadDone, downloadsCount >= 5, Color(0xFF60A5FA)),
+            HallBadge("Apoiador Oficial", "Apoiou o projeto assistindo 3+ anúncios", Icons.Filled.WorkspacePremium, adsWatched >= 3, Color(0xFFF59E0B)),
+            HallBadge("Guardião da Loja", "Usa a v${BuildConfig.VERSION_NAME} com catálogo PT-BR", Icons.Filled.VerifiedUser, true, Color(0xFFA78BFA)),
+        )
+    }
+    val unlockedCount = badges.count { it.unlocked }
+
+    if (showHallOfFame) {
+        ModalBottomSheet(
+            onDismissRequest = { showHallOfFame = false },
+            containerColor = p.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(color = Color(0xFFD9F99D), shape = CircleShape) {
+                        Icon(Icons.Filled.EmojiEvents, null, tint = Color(0xFF1A2E05), modifier = Modifier.padding(10.dp).size(22.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Salão da Fama", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                        Text("$unlockedCount de ${badges.size} selos desbloqueados", color = p.muted, fontSize = 12.sp)
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            showHallOfFame = false
+                            onOpenWrapped()
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Text("Wrapped", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+                badges.forEach { badge ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (badge.unlocked) p.surfaceHigh else p.bg.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, if (badge.unlocked) badge.tint.copy(alpha = 0.5f) else p.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                color = if (badge.unlocked) badge.tint.copy(alpha = 0.2f) else p.surface,
+                                shape = CircleShape,
+                            ) {
+                                Icon(
+                                    badge.icon,
+                                    null,
+                                    tint = if (badge.unlocked) badge.tint else p.muted,
+                                    modifier = Modifier.padding(10.dp).size(20.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(badge.title, color = if (badge.unlocked) p.text else p.muted, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(badge.subtitle, color = p.muted, fontSize = 12.sp)
+                            }
+                            Icon(
+                                if (badge.unlocked) Icons.Filled.CheckCircle else Icons.Filled.Lock,
+                                null,
+                                tint = if (badge.unlocked) badge.tint else p.muted.copy(alpha = 0.5f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(p.bg),
@@ -98,7 +224,7 @@ fun AboutWzyScreen(
             }
         }
 
-        // Center Developer Emblem (Theuswzy)
+        // Center 3D Living Developer Emblem (Theuswzy <-> Salão da Fama)
         item {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -106,32 +232,77 @@ fun AboutWzyScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
+                    // Pulsing living aura
                     Box(
                         modifier = Modifier
-                            .size(136.dp)
+                            .size(152.dp)
+                            .scale(auraScale)
+                            .clip(RoundedCornerShape(48.dp))
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(
+                                        (if (coinFlipped) Color(0xFFD9F99D) else p.primary).copy(alpha = 0.28f),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                            ),
+                    )
+                    // Outer scalloped frame
+                    Box(
+                        modifier = Modifier
+                            .size(134.dp)
                             .clip(RoundedCornerShape(42.dp))
                             .background(p.surfaceHigh),
                     )
+                    // 3D Flipping Coin
+                    val showingBack = coinRotation > 90f
                     Surface(
-                        color = p.primary,
+                        color = if (showingBack) Color(0xFFD9F99D) else p.primary,
                         shape = RoundedCornerShape(34.dp),
-                        modifier = Modifier.size(104.dp).clickable {
-                            WzySounds.pop()
-                            onOpenWrapped()
-                        },
+                        shadowElevation = 10.dp,
+                        modifier = Modifier
+                            .size(108.dp)
+                            .graphicsLayer {
+                                rotationY = coinRotation
+                                cameraDistance = 14f * density
+                            }
+                            .clickable {
+                                WzySounds.pop()
+                                if (!coinFlipped) {
+                                    coinFlipped = true
+                                } else {
+                                    showHallOfFame = true
+                                }
+                            },
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (showingBack) rotationY = 180f
+                                },
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(Icons.Filled.EmojiEvents, null, tint = p.onPrimary, modifier = Modifier.size(30.dp))
-                            Text("WzyPlay", color = p.onPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                            if (showingBack) {
+                                Icon(Icons.Filled.EmojiEvents, null, tint = Color(0xFF1A2E05), modifier = Modifier.size(32.dp))
+                                Text("Salão da", color = Color(0xFF1A2E05), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                Text("Fama", color = Color(0xFF1A2E05), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            } else {
+                                Icon(Icons.Filled.AutoAwesome, null, tint = p.onPrimary, modifier = Modifier.size(30.dp))
+                                Text("WzyPlay", color = p.onPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                Text("$unlockedCount/${badges.size} selos", color = p.onPrimary.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
                 Text(WzyConfig.DEVELOPER, color = p.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Toque no emblema para abrir seu Wrapped", color = p.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (coinFlipped) "Toque de novo para abrir o Salão da Fama" else "Toque no emblema para girar em 3D",
+                    color = p.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Text(
                     "Loja Android independente, rápida e 100% em português — sem rastreamento, com catálogo próprio atualizado diariamente.",
                     color = p.muted,
@@ -140,6 +311,18 @@ fun AboutWzyScreen(
                     lineHeight = 19.sp,
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
+                OutlinedButton(
+                    onClick = {
+                        WzySounds.tap()
+                        showHallOfFame = true
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, p.border),
+                ) {
+                    Icon(Icons.Filled.EmojiEvents, null, tint = p.primary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Ver meus selos ($unlockedCount/${badges.size})", color = p.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 

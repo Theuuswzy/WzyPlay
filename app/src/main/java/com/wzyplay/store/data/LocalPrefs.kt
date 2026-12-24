@@ -36,6 +36,20 @@ enum class AccentPreset(val label: String) {
     CUSTOM("Personalizada"),
 }
 
+enum class FontStylePreset(val label: String) {
+    DEFAULT("Padrão"),
+    ROUNDED("Arredondada"),
+    MONOSPACE("Técnica"),
+    SERIF("Editorial"),
+}
+
+@Serializable
+data class CustomAppPack(
+    val id: String,
+    val name: String,
+    val appIds: List<String>,
+)
+
 enum class InstallerMethod(val label: String, val subtitle: String) {
     STANDARD("Padrão do Android", "Sessão nativa segura (APK / APKS / XAPK)"),
     SHIZUKU("Shizuku", "Instalação em lote sem tocar em cada tela"),
@@ -155,6 +169,75 @@ class LocalPrefs(context: Context) {
     fun getDismissedAnnouncement(): String = prefs.getString(KEY_DISMISSED_NOTICE, "").orEmpty()
     fun setDismissedAnnouncement(text: String) { prefs.edit().putString(KEY_DISMISSED_NOTICE, text).apply() }
 
+    fun isMaterialYou(): Boolean = prefs.getBoolean(KEY_MATERIAL_YOU, false)
+    fun setMaterialYou(v: Boolean) { prefs.edit().putBoolean(KEY_MATERIAL_YOU, v).apply() }
+
+    fun isFullscreenMode(): Boolean = prefs.getBoolean(KEY_FULLSCREEN, false)
+    fun setFullscreenMode(v: Boolean) { prefs.edit().putBoolean(KEY_FULLSCREEN, v).apply() }
+
+    fun isGlassBar(): Boolean = prefs.getBoolean(KEY_GLASS_BAR, true)
+    fun setGlassBar(v: Boolean) { prefs.edit().putBoolean(KEY_GLASS_BAR, v).apply() }
+
+    fun getFontStyle(): FontStylePreset {
+        val raw = prefs.getString(KEY_FONT_STYLE, FontStylePreset.DEFAULT.name)
+        return runCatching { FontStylePreset.valueOf(raw ?: FontStylePreset.DEFAULT.name) }.getOrDefault(FontStylePreset.DEFAULT)
+    }
+    fun setFontStyle(style: FontStylePreset) { prefs.edit().putString(KEY_FONT_STYLE, style.name).apply() }
+
+    fun getRefreshMascotName(): String = prefs.getString(KEY_REFRESH_MASCOT, "CAT").orEmpty()
+    fun setRefreshMascotName(name: String) { prefs.edit().putString(KEY_REFRESH_MASCOT, name).apply() }
+
+    fun getGitlabToken(): String = prefs.getString(KEY_GL_TOKEN, "").orEmpty()
+    fun setGitlabToken(token: String) { prefs.edit().putString(KEY_GL_TOKEN, token.trim()).apply() }
+
+    fun getCodebergToken(): String = prefs.getString(KEY_CB_TOKEN, "").orEmpty()
+    fun setCodebergToken(token: String) { prefs.edit().putString(KEY_CB_TOKEN, token.trim()).apply() }
+
+    fun isIncludePrereleases(): Boolean = prefs.getBoolean(KEY_PRERELEASES, false)
+    fun setIncludePrereleases(v: Boolean) { prefs.edit().putBoolean(KEY_PRERELEASES, v).apply() }
+
+    fun getHiddenApps(): Set<String> = prefs.getStringSet(KEY_HIDDEN_APPS, emptySet())?.toSet() ?: emptySet()
+    fun toggleHiddenApp(appId: String): Set<String> {
+        val updated = getHiddenApps().toMutableSet()
+        if (!updated.add(appId)) updated.remove(appId)
+        prefs.edit().putStringSet(KEY_HIDDEN_APPS, updated).apply()
+        return updated
+    }
+    fun clearHiddenApps() { prefs.edit().remove(KEY_HIDDEN_APPS).apply() }
+
+    fun getIgnoredUpdates(): Set<String> = prefs.getStringSet(KEY_IGNORED_UPDATES, emptySet())?.toSet() ?: emptySet()
+    fun toggleIgnoredUpdate(appId: String): Set<String> {
+        val updated = getIgnoredUpdates().toMutableSet()
+        if (!updated.add(appId)) updated.remove(appId)
+        prefs.edit().putStringSet(KEY_IGNORED_UPDATES, updated).apply()
+        return updated
+    }
+
+    fun getQuickShortcuts(): List<String> {
+        val raw = prefs.getString(KEY_QUICK_SHORTCUTS, null)
+        if (raw.isNullOrBlank()) return DEFAULT_SHORTCUTS
+        val parsed = raw.split(",").filter { it.isNotBlank() }
+        return if (parsed.isEmpty()) DEFAULT_SHORTCUTS else parsed
+    }
+    fun setQuickShortcuts(ids: List<String>) {
+        prefs.edit().putString(KEY_QUICK_SHORTCUTS, ids.distinct().take(6).joinToString(",")).apply()
+    }
+
+    fun getCustomPacks(): List<CustomAppPack> {
+        val raw = prefs.getString(KEY_CUSTOM_PACKS, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<CustomAppPack>>(raw) }.getOrDefault(emptyList())
+    }
+    fun addCustomPack(pack: CustomAppPack): List<CustomAppPack> {
+        val updated = listOf(pack) + getCustomPacks().filterNot { it.id == pack.id }
+        prefs.edit().putString(KEY_CUSTOM_PACKS, json.encodeToString(updated)).apply()
+        return updated
+    }
+    fun removeCustomPack(id: String): List<CustomAppPack> {
+        val updated = getCustomPacks().filterNot { it.id == id }
+        prefs.edit().putString(KEY_CUSTOM_PACKS, json.encodeToString(updated)).apply()
+        return updated
+    }
+
     fun isTabEnabled(key: String, default: Boolean = false): Boolean = prefs.getBoolean("tab_$key", default)
     fun setTabEnabled(key: String, v: Boolean) { prefs.edit().putBoolean("tab_$key", v).apply() }
 
@@ -197,5 +280,18 @@ class LocalPrefs(context: Context) {
         const val KEY_GAME_BEST = "minigame_best"
         const val KEY_MAX_CONCURRENT_DL = "max_concurrent_dl"
         const val KEY_DISMISSED_NOTICE = "dismissed_notice"
+        const val KEY_MATERIAL_YOU = "material_you"
+        const val KEY_FULLSCREEN = "fullscreen_mode"
+        const val KEY_GLASS_BAR = "glass_bar"
+        const val KEY_FONT_STYLE = "font_style"
+        const val KEY_REFRESH_MASCOT = "refresh_mascot"
+        const val KEY_GL_TOKEN = "gitlab_token"
+        const val KEY_CB_TOKEN = "codeberg_token"
+        const val KEY_PRERELEASES = "include_prereleases"
+        const val KEY_HIDDEN_APPS = "hidden_apps"
+        const val KEY_IGNORED_UPDATES = "ignored_updates"
+        const val KEY_QUICK_SHORTCUTS = "quick_shortcuts"
+        const val KEY_CUSTOM_PACKS = "custom_packs"
+        val DEFAULT_SHORTCUTS = listOf("theme", "autoupdate", "wifi", "materialyou", "compact", "sounds")
     }
 }

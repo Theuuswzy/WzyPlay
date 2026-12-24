@@ -10,7 +10,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-enum class MascotKind { SHIELD, ROCKET, BOT }
+enum class MascotKind(val label: String) {
+    CAT("Gatinho"),
+    DOG("Cachorrinho"),
+    OWL("Corujinha"),
+    BOT("Robô"),
+    ROCKET("Foguete"),
+    GHOST("Fantasminha"),
+    BUNNY("Coelhinho"),
+    SHIELD("Escudo"),
+}
 
 private val MASCOT_GRIDS: Map<MascotKind, List<String>> = mapOf(
     MascotKind.SHIELD to listOf(
@@ -55,6 +64,76 @@ private val MASCOT_GRIDS: Map<MascotKind, List<String>> = mapOf(
         "..ppp..ppp..",
         "............",
     ),
+    MascotKind.CAT to listOf(
+        ".a........a.",
+        ".aa......aa.",
+        ".aaa....aaa.",
+        ".aaaaaaaaaa.",
+        ".aacaaaaaca.",
+        ".aaaaaaaaaa.",
+        ".aaaappaaaa.",
+        ".aaaaccaaaa.",
+        "..aaaaaaaa..",
+        "...aaaaaa...",
+        "............",
+        "............",
+    ),
+    MascotKind.DOG to listOf(
+        ".aa......aa.",
+        "aaaa....aaaa",
+        "aaaaaaaaaaaa",
+        "aaacaaaaca..",
+        ".aaaaaaaaaa.",
+        ".aaaappaaaa.",
+        ".aaaccccaaa.",
+        "..aaaaaaaa..",
+        "...aaaaaa...",
+        "............",
+        "............",
+        "............",
+    ),
+    MascotKind.OWL to listOf(
+        ".p........p.",
+        ".pp......pp.",
+        ".pppppppppp.",
+        ".ppccppccpp.",
+        ".ppcdppcdpp.",
+        ".ppccppccpp.",
+        ".ppppaaappp.",
+        "..pppppppp..",
+        "..ppccccpp..",
+        "...pppppp...",
+        "....a..a....",
+        "............",
+    ),
+    MascotKind.GHOST to listOf(
+        "...cccccc...",
+        "..cccccccc..",
+        ".cccccccccc.",
+        ".ccddccddcc.",
+        ".ccddccddcc.",
+        ".cccccccccc.",
+        ".cccccccccc.",
+        ".cccccccccc.",
+        ".cccccccccc.",
+        ".cc.cccc.cc.",
+        ".c...cc...c.",
+        "............",
+    ),
+    MascotKind.BUNNY to listOf(
+        "..cc....cc..",
+        "..cp....pc..",
+        "..cp....pc..",
+        "..cccccccc..",
+        ".cccccccccc.",
+        ".ccddccddcc.",
+        ".ccccppcccc.",
+        ".cccccccccc.",
+        "..cccccccc..",
+        "...cccccc...",
+        "............",
+        "............",
+    ),
 )
 
 @Composable
@@ -77,7 +156,8 @@ fun PixelMascot(
                 val color = when (line[c]) {
                     'p' -> p.primary
                     'c' -> p.text
-                    'a' -> Color(0xFFFFC15E)
+                    'a' -> Color(0xFFFFB347)
+                    'd' -> Color(0xFF111827)
                     else -> null
                 }
                 if (color != null) {

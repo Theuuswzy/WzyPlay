@@ -1,18 +1,25 @@
 package com.wzyplay.store.ui
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import com.wzyplay.store.data.AccentPreset
+import com.wzyplay.store.data.FontStylePreset
 import com.wzyplay.store.data.ThemeMode
 
 data class WzyPalette(
@@ -80,15 +87,24 @@ fun WzyPlayTheme(
     mode: ThemeMode = ThemeMode.DARK,
     accent: AccentPreset = AccentPreset.EMERALD,
     customAccentArgb: Int = 0xFF10B981.toInt(),
+    materialYou: Boolean = false,
+    fontStyle: FontStylePreset = FontStylePreset.DEFAULT,
     fontScale: Float = 1.0f,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val effectiveMode = if (mode == ThemeMode.SYSTEM) {
         if (systemDark) ThemeMode.DARK else ThemeMode.LIGHT
     } else mode
     val isLight = effectiveMode == ThemeMode.LIGHT
-    val (primary, onPrimary, hero) = accentColor(accent, isLight, customAccentArgb)
+    val dynamicScheme = if (materialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (isLight) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
+    } else null
+    val (basePrimary, baseOnPrimary, baseHero) = accentColor(accent, isLight, customAccentArgb)
+    val primary = dynamicScheme?.primary ?: basePrimary
+    val onPrimary = dynamicScheme?.onPrimary ?: baseOnPrimary
+    val hero = dynamicScheme?.primaryContainer ?: baseHero
 
     val p = when (effectiveMode) {
         ThemeMode.LIGHT -> WzyPalette(
@@ -137,7 +153,7 @@ fun WzyPlayTheme(
         )
     }
 
-    val colorScheme = if (isLight) {
+    val colorScheme = dynamicScheme ?: if (isLight) {
         lightColorScheme(
             primary = p.primary, onPrimary = p.onPrimary,
             background = p.bg, onBackground = p.text,
@@ -154,6 +170,27 @@ fun WzyPlayTheme(
         )
     }
 
+    val family = when (fontStyle) {
+        FontStylePreset.DEFAULT -> FontFamily.Default
+        FontStylePreset.ROUNDED -> FontFamily.SansSerif
+        FontStylePreset.MONOSPACE -> FontFamily.Monospace
+        FontStylePreset.SERIF -> FontFamily.Serif
+    }
+    val baseTypo = Typography()
+    val customTypo = Typography(
+        displayLarge = baseTypo.displayLarge.copy(fontFamily = family),
+        headlineLarge = baseTypo.headlineLarge.copy(fontFamily = family),
+        headlineMedium = baseTypo.headlineMedium.copy(fontFamily = family),
+        titleLarge = baseTypo.titleLarge.copy(fontFamily = family),
+        titleMedium = baseTypo.titleMedium.copy(fontFamily = family),
+        bodyLarge = baseTypo.bodyLarge.copy(fontFamily = family),
+        bodyMedium = baseTypo.bodyMedium.copy(fontFamily = family),
+        bodySmall = baseTypo.bodySmall.copy(fontFamily = family),
+        labelLarge = baseTypo.labelLarge.copy(fontFamily = family),
+        labelMedium = baseTypo.labelMedium.copy(fontFamily = family),
+        labelSmall = baseTypo.labelSmall.copy(fontFamily = family),
+    )
+
     val baseDensity = LocalDensity.current
     val customDensity = Density(baseDensity.density, baseDensity.fontScale * fontScale)
 
@@ -163,6 +200,7 @@ fun WzyPlayTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
+            typography = customTypo,
             motionScheme = MotionScheme.expressive(),
             content = content,
         )

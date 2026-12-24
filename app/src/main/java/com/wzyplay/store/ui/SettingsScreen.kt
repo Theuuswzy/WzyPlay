@@ -59,8 +59,14 @@ fun BentoSettingsScreen(
     themeMode: ThemeMode,
     accentPreset: AccentPreset,
     customAccentArgb: Int,
+    materialYou: Boolean,
+    fullscreenMode: Boolean,
+    glassBar: Boolean,
+    fontStyle: FontStylePreset,
     fontScale: Float,
     barScale: Float,
+    refreshMascot: MascotKind,
+    hiddenAppsCount: Int,
     compactMode: Boolean,
     wifiOnly: Boolean,
     modernLayout: Boolean,
@@ -85,8 +91,14 @@ fun BentoSettingsScreen(
     onChangeTheme: (ThemeMode) -> Unit,
     onChangeAccent: (AccentPreset) -> Unit,
     onChangeCustomAccent: (Int) -> Unit,
+    onToggleMaterialYou: () -> Unit,
+    onToggleFullscreen: () -> Unit,
+    onToggleGlassBar: () -> Unit,
+    onChangeFontStyle: (FontStylePreset) -> Unit,
     onChangeFontScale: (Float) -> Unit,
     onChangeBarScale: (Float) -> Unit,
+    onChangeRefreshMascot: (MascotKind) -> Unit,
+    onRestoreHiddenApps: () -> Unit,
     onToggleCompact: () -> Unit,
     onToggleWifiOnly: () -> Unit,
     onToggleLayout: () -> Unit,
@@ -261,6 +273,39 @@ fun BentoSettingsScreen(
                         },
                         valueRange = 0.35f..1f,
                     )
+                }
+            }
+
+            item {
+                SettingsGroupCard("Material You, Tela Cheia e Fonte") {
+                    ExtraTabToggleRow(
+                        "Material You (Android 12+)",
+                        "Usa as cores automáticas do papel de parede do aparelho",
+                        materialYou,
+                        onToggleMaterialYou,
+                    )
+                    ExtraTabToggleRow(
+                        "Tela cheia imersiva",
+                        "Oculta a barra de status com o WzyPlay aberto",
+                        fullscreenMode,
+                        onToggleFullscreen,
+                    )
+                    ExtraTabToggleRow(
+                        "Barra de vidro",
+                        "Barra de navegação flutuante semitransparente",
+                        glassBar,
+                        onToggleGlassBar,
+                    )
+                    Text("Estilo de fonte", color = p.muted, fontSize = 11.sp)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(FontStylePreset.entries) { st ->
+                            FilterChip(
+                                selected = fontStyle == st,
+                                onClick = { WzySounds.tap(); onChangeFontStyle(st) },
+                                label = { Text(st.label) },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -474,6 +519,83 @@ fun BentoSettingsScreen(
                 }
             }
             item {
+                SettingsGroupCard("Personagem ao puxar para atualizar") {
+                    Text("Escolha o mascote Pixel Art que aparece no Pull-to-Refresh.", color = p.muted, fontSize = 12.sp)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(MascotKind.entries) { kind ->
+                            val selected = refreshMascot == kind
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (selected) p.heroStart else p.surfaceHigh,
+                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) p.primary else p.border),
+                                modifier = Modifier.clickable {
+                                    WzySounds.pop()
+                                    onChangeRefreshMascot(kind)
+                                },
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    PixelMascot(kind, size = 34.dp)
+                                    Text(kind.label, color = if (selected) p.primary else p.text, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                val prefsLocal = remember { LocalPrefs(context) }
+                var includePre by remember { mutableStateOf(prefsLocal.isIncludePrereleases()) }
+                var glDraft by remember { mutableStateOf(prefsLocal.getGitlabToken()) }
+                var cbDraft by remember { mutableStateOf(prefsLocal.getCodebergToken()) }
+                var multiSaved by remember { mutableStateOf(false) }
+                SettingsGroupCard("Pré-lançamentos e Tokens (GitLab / Codeberg)") {
+                    ExtraTabToggleRow(
+                        "Incluir pré-lançamentos (Beta/Alpha)",
+                        "Permite instalar versões de teste mais recentes nos repositórios",
+                        includePre,
+                    ) {
+                        includePre = !includePre
+                        prefsLocal.setIncludePrereleases(includePre)
+                    }
+                    OutlinedTextField(
+                        value = glDraft,
+                        onValueChange = { glDraft = it; multiSaved = false },
+                        placeholder = { Text("Token do GitLab (read_api)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = cbDraft,
+                        onValueChange = { cbDraft = it; multiSaved = false },
+                        placeholder = { Text("Token do Codeberg (read:repository)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                prefsLocal.setGitlabToken(glDraft)
+                                prefsLocal.setCodebergToken(cbDraft)
+                                multiSaved = true
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                        ) { Text("Salvar tokens") }
+                        if (hiddenAppsCount > 0) {
+                            OutlinedButton(onClick = { WzySounds.tap(); onRestoreHiddenApps() }, shape = RoundedCornerShape(12.dp)) {
+                                Text("Reexibir ocultos ($hiddenAppsCount)", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    if (multiSaved) Text("Tokens salvos localmente.", color = p.primary, fontSize = 12.sp)
+                }
+            }
+            item {
                 SettingsGroupCard("Tokens das fontes (GitHub)") {
                     Text(
                         "Opcional: aumenta o limite da busca ao vivo e releases do GitHub de 60 para 5.000 requisições/hora.",
@@ -554,44 +676,113 @@ fun BentoSettingsScreen(
             }
         }
 
-        // 2x3 Quick Shortcuts
+        // Customizable 2x3 Quick Shortcuts + Editor Pencil
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Atalhos rápidos", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    QuickTile("Tema", themeMode.label, Icons.Filled.DarkMode, themeMode != ThemeMode.LIGHT, Modifier.weight(1f)) {
-                        WzySounds.tap()
-                        val next = when (themeMode) {
-                            ThemeMode.SYSTEM -> ThemeMode.LIGHT
-                            ThemeMode.LIGHT -> ThemeMode.TWILIGHT
-                            ThemeMode.TWILIGHT -> ThemeMode.DARK
-                            ThemeMode.DARK -> ThemeMode.OLED
-                            ThemeMode.OLED -> ThemeMode.SYSTEM
+            val prefsLocal = remember { LocalPrefs(context) }
+            var shortcutIds by remember { mutableStateOf(prefsLocal.getQuickShortcuts()) }
+            var showShortcutEditor by remember { mutableStateOf(false) }
+
+            val allShortcuts = listOf(
+                Triple("theme", "Tema", themeMode.label),
+                Triple("autoupdate", "Atualização", if (autoCheckEnabled) "Ligado" else "Desligado"),
+                Triple("wifi", "Somente Wi-Fi", if (wifiOnly) "Ligado" else "Desligado"),
+                Triple("materialyou", "Material You", if (materialYou) "Ligado" else "Desligado"),
+                Triple("compact", "Compacto", if (compactMode) "Ligado" else "Desligado"),
+                Triple("perf", "Desempenho", if (performanceMode) "Ligado" else "Desligado"),
+                Triple("sounds", "Sons", if (soundsOn) "Ligado" else "Desligado"),
+                Triple("fullscreen", "Tela cheia", if (fullscreenMode) "Ligado" else "Desligado"),
+                Triple("glass", "Barra vidro", if (glassBar) "Ligado" else "Desligado"),
+            )
+
+            if (showShortcutEditor) {
+                AlertDialog(
+                    onDismissRequest = { showShortcutEditor = false },
+                    title = { Text("Editar atalhos rápidos", fontWeight = FontWeight.ExtraBold) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Escolha até 6 blocos para o topo das Configurações:", color = p.muted, fontSize = 12.sp)
+                            allShortcuts.forEach { (id, title, _) ->
+                                val picked = shortcutIds.contains(id)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        WzySounds.tap()
+                                        shortcutIds = if (picked) {
+                                            if (shortcutIds.size > 2) shortcutIds - id else shortcutIds
+                                        } else {
+                                            (shortcutIds + id).take(6)
+                                        }
+                                        prefsLocal.setQuickShortcuts(shortcutIds)
+                                    }.padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(title, color = p.text, fontSize = 14.sp, fontWeight = if (picked) FontWeight.Bold else FontWeight.Normal)
+                                    Checkbox(checked = picked, onCheckedChange = null)
+                                }
+                            }
                         }
-                        onChangeTheme(next)
-                    }
-                    QuickTile("Atualização", if (autoCheckEnabled) "Ligado" else "Desligado", Icons.Filled.Autorenew, autoCheckEnabled, Modifier.weight(1f)) {
-                        WzySounds.tap()
-                        autoCheckEnabled = !autoCheckEnabled
-                        UpdateScheduler.setEnabled(context, autoCheckEnabled)
+                    },
+                    confirmButton = {
+                        Button(onClick = { showShortcutEditor = false }) { Text("Concluído") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            shortcutIds = listOf("theme", "autoupdate", "wifi", "materialyou", "compact", "sounds")
+                            prefsLocal.setQuickShortcuts(shortcutIds)
+                        }) { Text("Redefinir") }
+                    },
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Atalhos rápidos", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    IconButton(onClick = { WzySounds.tap(); showShortcutEditor = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Editar atalhos", tint = p.primary, modifier = Modifier.size(18.dp))
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    QuickTile("Somente Wi-Fi", if (wifiOnly) "Ligado" else "Desligado", Icons.Filled.Wifi, wifiOnly, Modifier.weight(1f)) {
-                        WzySounds.tap(); onToggleWifiOnly()
-                    }
-                    QuickTile("Compacto", if (compactMode) "Ligado" else "Desligado", Icons.Filled.ViewAgenda, compactMode, Modifier.weight(1f)) {
-                        WzySounds.tap(); onToggleCompact()
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    QuickTile("Desempenho", if (performanceMode) "Ligado" else "Desligado", Icons.Filled.Speed, performanceMode, Modifier.weight(1f)) {
-                        WzySounds.tap(); onTogglePerformanceMode()
-                    }
-                    QuickTile("Sons", if (soundsOn) "Ligado" else "Desligado", Icons.Filled.VolumeUp, soundsOn, Modifier.weight(1f)) {
-                        soundsOn = !soundsOn
-                        WzySounds.setEnabled(context, soundsOn)
-                        if (soundsOn) WzySounds.pop()
+                shortcutIds.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        pair.forEach { id ->
+                            when (id) {
+                                "theme" -> QuickTile("Tema", themeMode.label, Icons.Filled.DarkMode, themeMode != ThemeMode.LIGHT, Modifier.weight(1f)) {
+                                    WzySounds.tap()
+                                    val next = when (themeMode) {
+                                        ThemeMode.SYSTEM -> ThemeMode.LIGHT
+                                        ThemeMode.LIGHT -> ThemeMode.TWILIGHT
+                                        ThemeMode.TWILIGHT -> ThemeMode.DARK
+                                        ThemeMode.DARK -> ThemeMode.OLED
+                                        ThemeMode.OLED -> ThemeMode.SYSTEM
+                                    }
+                                    onChangeTheme(next)
+                                }
+                                "autoupdate" -> QuickTile("Atualização", if (autoCheckEnabled) "Ligado" else "Desligado", Icons.Filled.Autorenew, autoCheckEnabled, Modifier.weight(1f)) {
+                                    WzySounds.tap(); autoCheckEnabled = !autoCheckEnabled; UpdateScheduler.setEnabled(context, autoCheckEnabled)
+                                }
+                                "wifi" -> QuickTile("Somente Wi-Fi", if (wifiOnly) "Ligado" else "Desligado", Icons.Filled.Wifi, wifiOnly, Modifier.weight(1f)) {
+                                    WzySounds.tap(); onToggleWifiOnly()
+                                }
+                                "materialyou" -> QuickTile("Material You", if (materialYou) "Ligado" else "Desligado", Icons.Filled.Wallpaper, materialYou, Modifier.weight(1f)) {
+                                    WzySounds.tap(); onToggleMaterialYou()
+                                }
+                                "compact" -> QuickTile("Compacto", if (compactMode) "Ligado" else "Desligado", Icons.Filled.ViewAgenda, compactMode, Modifier.weight(1f)) {
+                                    WzySounds.tap(); onToggleCompact()
+                                }
+                                "perf" -> QuickTile("Desempenho", if (performanceMode) "Ligado" else "Desligado", Icons.Filled.Speed, performanceMode, Modifier.weight(1f)) {
+                                    WzySounds.tap(); onTogglePerformanceMode()
+                                }
+                                "sounds" -> QuickTile("Sons", if (soundsOn) "Ligado" else "Desligado", Icons.Filled.VolumeUp, soundsOn, Modifier.weight(1f)) {
+                                    soundsOn = !soundsOn; WzySounds.setEnabled(context, soundsOn); if (soundsOn) WzySounds.pop()
+                                }
+                                "fullscreen" -> QuickTile("Tela cheia", if (fullscreenMode) "Ligado" else "Desligado", Icons.Filled.Fullscreen, fullscreenMode, Modifier.weight(1f)) {
+                                    WzySounds.tap(); onToggleFullscreen()
+                                }
+                                else -> QuickTile("Barra vidro", if (glassBar) "Ligado" else "Desligado", Icons.Filled.BlurOn, glassBar, Modifier.weight(1f)) {
+                                    WzySounds.tap(); onToggleGlassBar()
+                                }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }

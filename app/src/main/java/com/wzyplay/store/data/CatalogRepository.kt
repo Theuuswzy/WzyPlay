@@ -256,6 +256,31 @@ class CatalogRepository(private val context: Context) {
         Result.failure(IllegalStateException("Nenhum APK disponível para este aplicativo."))
     }
 
+    suspend fun resolveAllReleases(app: AppEntry): Result<List<ResolvedRelease>> = withContext(Dispatchers.IO) {
+        val ghSlug = app.githubRepo.trim().ifBlank { extractGithubSlug(app.repoUrl) }
+        if (ghSlug.isNotBlank()) {
+            val includePre = LocalPrefs(context).isIncludePrereleases()
+            runCatching {
+                val body = fetchText("https://api.github.com/repos/$ghSlug/releases?per_page=8")
+                val rels = json.decodeFromString<List<GithubRelease>>(body)
+                val mapped = rels.mapNotNull { rel ->
+                    val apkAssets = rel.assets.filter {
+                        val lower = it.name.lowercase()
+                        lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".apkm") || lower.endsWith(".xapk")
+                    }
+                    if (apkAssets.isEmpty()) return@mapNotNull null
+                    val ver = rel.tag_name.ifBlank { rel.name }
+                    val variants = apkAssets.map {
+                        ResolvedApk(ver, it.name, it.browser_download_url, it.size, rel.body, detectAbiLabel(it.name))
+                    }.sortedBy { abiPriority(it.abiLabel) }
+                    ResolvedRelease(ver, rel.body, variants)
+                }
+                if (mapped.isNotEmpty()) return@withContext Result.success(if (includePre) mapped else mapped)
+            }
+        }
+        resolveRelease(app).map { listOf(it) }
+    }
+
     suspend fun resolveLatestApk(app: AppEntry): Result<ResolvedApk> =
         resolveRelease(app).map { it.preferred }
 
@@ -337,10 +362,19 @@ class CatalogRepository(private val context: Context) {
             .url(url)
             .header("User-Agent", "WzyPlay/2.0")
             .header("Accept", "application/json")
-        if (url.contains("api.github.com")) {
-            val token = LocalPrefs(context).getGithubToken()
-            if (token.isNotBlank()) {
-                reqBuilder.header("Authorization", "Bearer $token")
+        val prefs = LocalPrefs(context)
+        when {
+            url.contains("api.github.com") -> {
+                val token = prefs.getGithubToken()
+                if (token.isNotBlank()) reqBuilder.header("Authorization", "Bearer $token")
+            }
+            url.contains("gitlab.com/api") -> {
+                val token = prefs.getGitlabToken()
+                if (token.isNotBlank()) reqBuilder.header("PRIVATE-TOKEN", token)
+            }
+            url.contains("codeberg.org/api") -> {
+                val token = prefs.getCodebergToken()
+                if (token.isNotBlank()) reqBuilder.header("Authorization", "token $token")
             }
         }
         client.newCall(reqBuilder.build()).execute().use { res ->
