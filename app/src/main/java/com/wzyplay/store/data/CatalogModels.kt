@@ -50,11 +50,13 @@ data class AppEntry(
 
 @Serializable
 data class StoreConfig(
+    val minStoreVersion: String = "",
     val latestStoreVersion: String = "",
     val latestStoreVersionCode: Int = 0,
     val storeDownloadUrl: String = "",
     val announcement: String = "",
     val maintenanceMode: Boolean = false,
+    val maintenanceMessage: String = "",
 )
 
 @Serializable

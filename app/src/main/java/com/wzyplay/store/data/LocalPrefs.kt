@@ -149,6 +149,12 @@ class LocalPrefs(context: Context) {
         if (score > getMiniGameBest()) prefs.edit().putInt(KEY_GAME_BEST, score).apply()
     }
 
+    fun getMaxConcurrentDownloads(): Int = prefs.getInt(KEY_MAX_CONCURRENT_DL, 2).coerceIn(1, 3)
+    fun setMaxConcurrentDownloads(v: Int) { prefs.edit().putInt(KEY_MAX_CONCURRENT_DL, v.coerceIn(1, 3)).apply() }
+
+    fun getDismissedAnnouncement(): String = prefs.getString(KEY_DISMISSED_NOTICE, "").orEmpty()
+    fun setDismissedAnnouncement(text: String) { prefs.edit().putString(KEY_DISMISSED_NOTICE, text).apply() }
+
     fun isTabEnabled(key: String, default: Boolean = false): Boolean = prefs.getBoolean("tab_$key", default)
     fun setTabEnabled(key: String, v: Boolean) { prefs.edit().putBoolean("tab_$key", v).apply() }
 
@@ -189,5 +195,7 @@ class LocalPrefs(context: Context) {
         const val KEY_ONBOARDING_DONE = "onboarding_done"
         const val KEY_INSTALLER_METHOD = "installer_method"
         const val KEY_GAME_BEST = "minigame_best"
+        const val KEY_MAX_CONCURRENT_DL = "max_concurrent_dl"
+        const val KEY_DISMISSED_NOTICE = "dismissed_notice"
     }
 }

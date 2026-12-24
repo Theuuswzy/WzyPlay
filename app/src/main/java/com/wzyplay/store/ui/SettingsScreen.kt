@@ -100,7 +100,9 @@ fun BentoSettingsScreen(
     onOpenSweep: () -> Unit,
     onOpenWrapped: () -> Unit,
     onOpenExtras: () -> Unit,
+    onOpenReleases: () -> Unit,
     onOpenOnboarding: () -> Unit,
+    onChangeMaxConcurrent: (Int) -> Unit,
     onPickLocalApk: () -> Unit,
     onOpenDownloadsSheet: () -> Unit,
     onSaveVtKey: (String) -> Unit,
@@ -428,6 +430,27 @@ fun BentoSettingsScreen(
                 }
             }
             item {
+                val prefsLocal = remember { LocalPrefs(context) }
+                var maxDl by remember { mutableStateOf(prefsLocal.getMaxConcurrentDownloads()) }
+                SettingsGroupCard("Fila de downloads simultâneos") {
+                    Text("Escolha quantos APKs baixam ao mesmo tempo; os extras aguardam na fila.", color = p.muted, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1, 2, 3).forEach { n ->
+                            FilterChip(
+                                selected = maxDl == n,
+                                onClick = {
+                                    WzySounds.tap()
+                                    maxDl = n
+                                    prefsLocal.setMaxConcurrentDownloads(n)
+                                    onChangeMaxConcurrent(n)
+                                },
+                                label = { Text("$n por vez") },
+                            )
+                        }
+                    }
+                }
+            }
+            item {
                 SettingsGroupCard("Notificações de atualização") {
                     ExtraTabToggleRow("Checagem automática (12h)", "Avisa no celular quando sair nova versão", autoCheckEnabled) {
                         autoCheckEnabled = !autoCheckEnabled
@@ -697,14 +720,25 @@ fun BentoSettingsScreen(
             }
         }
         item {
-            TextButton(
-                onClick = {
-                    WzySounds.tap()
-                    onOpenOnboarding()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Rever guia inicial (Onboarding)", color = p.muted, fontSize = 12.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = {
+                        WzySounds.tap()
+                        onOpenReleases()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Histórico de versões", color = p.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(
+                    onClick = {
+                        WzySounds.tap()
+                        onOpenOnboarding()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Rever guia inicial", color = p.muted, fontSize = 12.sp)
+                }
             }
         }
     }

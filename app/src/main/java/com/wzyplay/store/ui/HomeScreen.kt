@@ -1,10 +1,20 @@
 package com.wzyplay.store.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,6 +22,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -28,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -42,7 +55,17 @@ import com.wzyplay.store.data.*
 import com.wzyplay.store.platform.ApkInstaller
 import com.wzyplay.store.platform.WzySounds
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
+
+private fun groupedCardShape(index: Int, count: Int): Shape {
+    if (count <= 1) return RoundedCornerShape(22.dp)
+    return when (index) {
+        0 -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
+        count - 1 -> RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 22.dp, bottomEnd = 22.dp)
+        else -> RoundedCornerShape(8.dp)
+    }
+}
 
 enum class SortOption(val label: String) {
     RECENT("Adicionados recentemente"),
@@ -126,15 +149,20 @@ fun ExpressiveHomeScreen(
     val featured = remember(apps) { apps.filter { it.featured }.ifEmpty { apps.take(5) }.take(5) }
     val recommended = remember(apps) { apps.take(14) }
     val pastelTints = if (isLightTheme) PastelCardColorsLight else PastelCardColorsDark
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showScrollTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     PullToRefreshBox(
         isRefreshing = expandingIndex,
         onRefresh = onRetryIndex,
         modifier = Modifier.fillMaxSize(),
     ) {
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 1. Pill Search Bar Header (matches reference top bar)
         item {
@@ -495,39 +523,94 @@ fun ExpressiveHomeScreen(
                 }
             }
 
-            items(sortedApps.take(visibleLimit), key = { "home_${it.id}_${it.name}" }) { app ->
-                val appKey = app.id.ifBlank { app.name }
-                val activeDl = activeDownloads.firstOrNull { it.appId == appKey }
-                SwipeableCategoryAppRow(
-                    app = app,
-                    compact = compactMode,
-                    isInstalled = installed.containsKey(app.packageName),
-                    isFavorite = favorites.contains(appKey),
-                    downloadProgress = activeDl?.progress,
-                    onQuickDownload = { onQuickDownload(app) },
-                    onToggleFavorite = { onToggleFavorite(app) },
-                    onOpenInstalled = { onOpenInstalledApp(app.packageName) },
-                    onClick = { onOpenApp(app) },
-                    modifier = Modifier.animateItem(),
-                )
+            val homeVisible = sortedApps.take(visibleLimit)
+            if (homeVisible.isEmpty()) {
+                item { HomeSkeletonCards() }
+            } else {
+                itemsIndexed(homeVisible, key = { _, it -> "home_${it.id}_${it.name}" }) { idx, app ->
+                    val appKey = app.id.ifBlank { app.name }
+                    val activeDl = activeDownloads.firstOrNull { it.appId == appKey }
+                    SwipeableCategoryAppRow(
+                        app = app,
+                        compact = compactMode,
+                        isInstalled = installed.containsKey(app.packageName),
+                        isFavorite = favorites.contains(appKey),
+                        downloadProgress = activeDl?.progress,
+                        cardShape = groupedCardShape(idx, homeVisible.size),
+                        onQuickDownload = { onQuickDownload(app) },
+                        onToggleFavorite = { onToggleFavorite(app) },
+                        onOpenInstalled = { onOpenInstalledApp(app.packageName) },
+                        onClick = { onOpenApp(app) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
             }
         } else {
-            // Category / Classic / Favorites list with direct download icon button on every row
-            items(sortedApps.take(visibleLimit), key = { "list_${it.id}_${it.name}" }) { app ->
-                val appKey = app.id.ifBlank { app.name }
-                val activeDl = activeDownloads.firstOrNull { it.appId == appKey }
-                SwipeableCategoryAppRow(
-                    app = app,
-                    compact = compactMode,
-                    isInstalled = installed.containsKey(app.packageName),
-                    isFavorite = favorites.contains(appKey),
-                    downloadProgress = activeDl?.progress,
-                    onQuickDownload = { onQuickDownload(app) },
-                    onToggleFavorite = { onToggleFavorite(app) },
-                    onOpenInstalled = { onOpenInstalledApp(app.packageName) },
-                    onClick = { onOpenApp(app) },
-                    modifier = Modifier.animateItem(),
-                )
+            // Category / Classic / Favorites list with A-Z headers when sorted by Name
+            val listVisible = sortedApps.take(visibleLimit)
+            if (listVisible.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(36.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PixelMascot(MascotKind.BOT, size = 56.dp)
+                        Text("Nenhum aplicativo encontrado neste filtro.", color = p.muted, fontSize = 13.sp)
+                    }
+                }
+            } else if (sortOption == SortOption.NAME) {
+                val grouped = listVisible.groupBy { app ->
+                    val ch = normalizeSearch(app.name).firstOrNull()?.uppercaseChar() ?: '#'
+                    if (ch in 'A'..'Z') ch.toString() else "#"
+                }
+                grouped.forEach { (letter, groupApps) ->
+                    item(key = "hdr_$letter") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(letter, color = p.primary, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                            Text("${groupApps.size}", color = p.muted, fontSize = 12.sp)
+                        }
+                    }
+                    itemsIndexed(groupApps, key = { _, it -> "az_${it.id}_${it.name}" }) { idx, app ->
+                        val appKey = app.id.ifBlank { app.name }
+                        val activeDl = activeDownloads.firstOrNull { it.appId == appKey }
+                        SwipeableCategoryAppRow(
+                            app = app,
+                            compact = compactMode,
+                            isInstalled = installed.containsKey(app.packageName),
+                            isFavorite = favorites.contains(appKey),
+                            downloadProgress = activeDl?.progress,
+                            cardShape = groupedCardShape(idx, groupApps.size),
+                            onQuickDownload = { onQuickDownload(app) },
+                            onToggleFavorite = { onToggleFavorite(app) },
+                            onOpenInstalled = { onOpenInstalledApp(app.packageName) },
+                            onClick = { onOpenApp(app) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(listVisible, key = { _, it -> "list_${it.id}_${it.name}" }) { idx, app ->
+                    val appKey = app.id.ifBlank { app.name }
+                    val activeDl = activeDownloads.firstOrNull { it.appId == appKey }
+                    SwipeableCategoryAppRow(
+                        app = app,
+                        compact = compactMode,
+                        isInstalled = installed.containsKey(app.packageName),
+                        isFavorite = favorites.contains(appKey),
+                        downloadProgress = activeDl?.progress,
+                        cardShape = groupedCardShape(idx, listVisible.size),
+                        onQuickDownload = { onQuickDownload(app) },
+                        onToggleFavorite = { onToggleFavorite(app) },
+                        onOpenInstalled = { onOpenInstalledApp(app.packageName) },
+                        onClick = { onOpenApp(app) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
             }
         }
 
@@ -544,6 +627,62 @@ fun ExpressiveHomeScreen(
         }
     }
     }
+
+    // Floating "Voltar ao topo" button
+    AnimatedVisibility(
+        visible = showScrollTop,
+        enter = fadeIn() + scaleIn(),
+        exit = fadeOut() + scaleOut(),
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .navigationBarsPadding()
+            .padding(start = 18.dp, bottom = 86.dp),
+    ) {
+        SmallFloatingActionButton(
+            onClick = {
+                WzySounds.tap()
+                scope.launch { listState.animateScrollToItem(0) }
+            },
+            containerColor = p.surface,
+            contentColor = p.primary,
+            shape = CircleShape,
+        ) {
+            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Voltar ao topo")
+        }
+    }
+    }
+}
+
+@Composable
+private fun HomeSkeletonCards() {
+    val p = LocalWzyPalette.current
+    val pulse = rememberInfiniteTransition(label = "skel")
+    val alpha by pulse.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.75f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "skelAlpha",
+    )
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        repeat(5) { idx ->
+            Surface(
+                shape = groupedCardShape(idx, 5),
+                color = p.surface.copy(alpha = alpha),
+                modifier = Modifier.fillMaxWidth().height(74.dp),
+            ) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(p.surfaceHigh))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                        Box(Modifier.fillMaxWidth(0.55f).height(12.dp).clip(CircleShape).background(p.surfaceHigh))
+                        Box(Modifier.fillMaxWidth(0.35f).height(10.dp).clip(CircleShape).background(p.surfaceHigh))
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -553,6 +692,7 @@ private fun SwipeableCategoryAppRow(
     isInstalled: Boolean,
     isFavorite: Boolean,
     downloadProgress: Float?,
+    cardShape: Shape = RoundedCornerShape(22.dp),
     onQuickDownload: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenInstalled: () -> Unit,
@@ -614,6 +754,7 @@ private fun SwipeableCategoryAppRow(
             compact = compact,
             isInstalled = isInstalled,
             downloadProgress = downloadProgress,
+            cardShape = cardShape,
             onQuickDownload = onQuickDownload,
             onOpenInstalled = onOpenInstalled,
             onClick = onClick,
@@ -627,6 +768,7 @@ private fun CategoryAppRow(
     compact: Boolean,
     isInstalled: Boolean,
     downloadProgress: Float?,
+    cardShape: Shape = RoundedCornerShape(22.dp),
     onQuickDownload: () -> Unit,
     onOpenInstalled: () -> Unit,
     onClick: () -> Unit,
@@ -634,7 +776,7 @@ private fun CategoryAppRow(
 ) {
     val p = LocalWzyPalette.current
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = cardShape,
         color = p.surface,
         tonalElevation = 2.dp,
         modifier = modifier

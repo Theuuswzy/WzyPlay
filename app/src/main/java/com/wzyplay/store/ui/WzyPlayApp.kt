@@ -34,6 +34,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,6 +67,8 @@ import com.wzyplay.store.platform.ApkInspector
 import com.wzyplay.store.platform.ApkInstaller
 import com.wzyplay.store.platform.BundleInstaller
 import com.wzyplay.store.platform.CacheSweep
+import com.wzyplay.store.platform.DownloadQueueGate
+import com.wzyplay.store.platform.RangeApkProbe
 import com.wzyplay.store.platform.UnitySupport
 import com.wzyplay.store.platform.UpdateScheduler
 import com.wzyplay.store.platform.VirusTotalClient
@@ -148,11 +153,14 @@ fun WzyPlayApp(
     var showSweepScreen by remember { mutableStateOf(false) }
     var showWrappedScreen by remember { mutableStateOf(false) }
     var showExtrasScreen by remember { mutableStateOf(false) }
+    var showReleasesScreen by remember { mutableStateOf(false) }
     var bestGameScore by remember { mutableStateOf(prefs.getMiniGameBest()) }
     var adsWatched by remember { mutableStateOf(prefs.getAdsWatched()) }
     var showDownloadsSheet by remember { mutableStateOf(false) }
     var activeDownloads by remember { mutableStateOf<List<ActiveDownload>>(emptyList()) }
     val activeJobs = remember { mutableMapOf<String, Job>() }
+    val downloadGate = remember { DownloadQueueGate(prefs.getMaxConcurrentDownloads()) }
+    var dismissedNotice by remember { mutableStateOf(prefs.getDismissedAnnouncement()) }
 
     val localApkPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -182,41 +190,52 @@ fun WzyPlayApp(
         activeJobs[key]?.cancel()
         val job = scope.launch {
             activeDownloads = activeDownloads.filterNot { it.appId == key } +
-                ActiveDownload(key, app.name, "${app.name}.apk", 0f, "Resolvendo")
-            repo.resolveLatestApk(app)
-                .onSuccess { resolved ->
-                    ApkInstaller.downloadApk(
-                        context = context,
-                        client = repo.client,
-                        url = resolved.downloadUrl,
-                        fileName = resolved.fileName,
-                        wifiOnly = wifiOnly,
-                        onProgress = { prog ->
-                            WzyDownloadNotifier.showProgress(context, key, app.name, prog)
+                ActiveDownload(key, app.name, "${app.name}.apk", 0f, "Na fila")
+            downloadGate.runQueued(
+                onQueued = {
+                    activeDownloads = activeDownloads.map {
+                        if (it.appId == key) it.copy(status = "Aguardando na fila") else it
+                    }
+                },
+            ) {
+                activeDownloads = activeDownloads.map {
+                    if (it.appId == key) it.copy(status = "Resolvendo") else it
+                }
+                repo.resolveLatestApk(app)
+                    .onSuccess { resolved ->
+                        ApkInstaller.downloadApk(
+                            context = context,
+                            client = repo.client,
+                            url = resolved.downloadUrl,
+                            fileName = resolved.fileName,
+                            wifiOnly = wifiOnly,
+                            onProgress = { prog ->
+                                WzyDownloadNotifier.showProgress(context, key, app.name, prog)
+                                activeDownloads = activeDownloads.map {
+                                    if (it.appId == key) it.copy(fileName = resolved.fileName, progress = prog, status = "Baixando") else it
+                                }
+                            },
+                        ).onSuccess { dl ->
+                            WzySounds.success()
+                            WzyDownloadNotifier.showComplete(context, key, app.name)
+                            activeDownloads = activeDownloads.filterNot { it.appId == key }
+                            history = prefs.addHistory(
+                                DownloadRecord(key, app.name, resolved.versionName, resolved.fileName, dl.sha256, System.currentTimeMillis()),
+                            )
+                            BundleInstaller.installPackageOrBundle(context, dl.file)
+                        }.onFailure { err ->
+                            WzyDownloadNotifier.dismiss(context, key)
                             activeDownloads = activeDownloads.map {
-                                if (it.appId == key) it.copy(fileName = resolved.fileName, progress = prog, status = "Baixando") else it
+                                if (it.appId == key) it.copy(status = err.message ?: "Erro") else it
                             }
-                        },
-                    ).onSuccess { dl ->
-                        WzySounds.success()
-                        WzyDownloadNotifier.showComplete(context, key, app.name)
-                        activeDownloads = activeDownloads.filterNot { it.appId == key }
-                        history = prefs.addHistory(
-                            DownloadRecord(key, app.name, resolved.versionName, resolved.fileName, dl.sha256, System.currentTimeMillis()),
-                        )
-                        BundleInstaller.installPackageOrBundle(context, dl.file)
-                    }.onFailure { err ->
-                        WzyDownloadNotifier.dismiss(context, key)
-                        activeDownloads = activeDownloads.map {
-                            if (it.appId == key) it.copy(status = err.message ?: "Erro") else it
                         }
                     }
-                }
-                .onFailure { err ->
-                    activeDownloads = activeDownloads.map {
-                        if (it.appId == key) it.copy(status = err.message ?: "Indisponível") else it
+                    .onFailure { err ->
+                        activeDownloads = activeDownloads.map {
+                            if (it.appId == key) it.copy(status = err.message ?: "Indisponível") else it
+                        }
                     }
-                }
+            }
             activeJobs.remove(key)
         }
         activeJobs[key] = job
@@ -360,7 +379,7 @@ fun WzyPlayApp(
     }
 
     // Native Android Back gesture support
-    BackHandler(enabled = selectedApp != null || showAiScreen || showGuardianScreen || showAboutScreen || showSweepScreen || showWrappedScreen || showExtrasScreen || activeTab != StoreTab.HOME) {
+    BackHandler(enabled = selectedApp != null || showAiScreen || showGuardianScreen || showAboutScreen || showSweepScreen || showWrappedScreen || showExtrasScreen || showReleasesScreen || activeTab != StoreTab.HOME) {
         WzySounds.tap()
         when {
             selectedApp != null -> selectedApp = null
@@ -370,8 +389,95 @@ fun WzyPlayApp(
             showSweepScreen -> showSweepScreen = false
             showWrappedScreen -> showWrappedScreen = false
             showExtrasScreen -> showExtrasScreen = false
+            showReleasesScreen -> showReleasesScreen = false
             activeTab != StoreTab.HOME -> activeTab = StoreTab.HOME
         }
+    }
+
+    // Remote announcement modal (when config.announcement is set)
+    if (config.announcement.isNotBlank() && config.announcement != dismissedNotice) {
+        AlertDialog(
+            onDismissRequest = {
+                dismissedNotice = config.announcement
+                prefs.setDismissedAnnouncement(config.announcement)
+            },
+            icon = { Icon(Icons.Filled.Campaign, null, tint = p.primary) },
+            title = { Text("Aviso do WzyPlay", fontWeight = FontWeight.ExtraBold) },
+            text = { Text(config.announcement) },
+            confirmButton = {
+                Button(onClick = {
+                    dismissedNotice = config.announcement
+                    prefs.setDismissedAnnouncement(config.announcement)
+                }) {
+                    Text("Entendi")
+                }
+            },
+        )
+    }
+
+    // Maintenance Mode Gate
+    if (config.maintenanceMode) {
+        Surface(color = p.bg, modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                PixelMascot(MascotKind.SHIELD, size = 72.dp)
+                Spacer(Modifier.height(18.dp))
+                Text("WzyPlay em manutenção", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    config.maintenanceMessage.ifBlank { "Estamos atualizando nossos servidores. Volte em alguns instantes." },
+                    color = p.muted,
+                    fontSize = 14.sp,
+                )
+                Spacer(Modifier.height(22.dp))
+                Button(onClick = { refresh(force = true) }, shape = RoundedCornerShape(14.dp)) {
+                    Text("Tentar novamente", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        return
+    }
+
+    // Forced Update Gate (when minStoreVersion > current installed version)
+    if (config.minStoreVersion.isNotBlank() && isNewerVersion(BuildConfig.VERSION_NAME, config.minStoreVersion) && storeUpdate != null) {
+        Surface(color = p.bg, modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                PixelMascot(MascotKind.ROCKET, size = 72.dp)
+                Spacer(Modifier.height(18.dp))
+                Text("Atualização obrigatória", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Sua versão (${BuildConfig.VERSION_NAME}) precisa ser atualizada para ${storeUpdate!!.versionName} para continuar usando o WzyPlay.",
+                    color = p.muted,
+                    fontSize = 14.sp,
+                )
+                if (updatingStore) {
+                    Spacer(Modifier.height(14.dp))
+                    LinearProgressIndicator(progress = { storeUpdateProgress }, color = p.primary, modifier = Modifier.fillMaxWidth())
+                }
+                storeUpdateMsg?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, color = p.primary, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    enabled = !updatingStore,
+                    onClick = { triggerStoreUpdate(storeUpdate!!) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                ) {
+                    Text(if (updatingStore) "Baixando..." else "Atualizar para ${storeUpdate!!.versionName}", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        return
     }
 
     if (showDownloadsSheet) {
@@ -599,6 +705,15 @@ fun WzyPlayApp(
                 onAddTrackedUrl = { url ->
                     RepoLinkDetector.buildTrackedEntry(url).map { entry ->
                         trackedApps = trackedStore.add(entry)
+                        if (entry.downloadUrl.endsWith(".apk", ignoreCase = true)) {
+                            scope.launch {
+                                RangeApkProbe.probe(repo.client, entry.downloadUrl).onSuccess { probe ->
+                                    if (probe.sizeBytes > 0L) {
+                                        trackedApps = trackedStore.add(entry.copy(sizeBytes = probe.sizeBytes))
+                                    }
+                                }
+                            }
+                        }
                         entry
                     }
                 },
@@ -680,7 +795,9 @@ fun WzyPlayApp(
                 onOpenSweep = { showSweepScreen = true },
                 onOpenWrapped = { showWrappedScreen = true },
                 onOpenExtras = { showExtrasScreen = true },
+                onOpenReleases = { showReleasesScreen = true },
                 onOpenOnboarding = { showOnboarding = true },
+                onChangeMaxConcurrent = { limit -> downloadGate.maxConcurrent = limit },
                 onPickLocalApk = {
                     runCatching {
                         localApkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
@@ -936,6 +1053,17 @@ fun WzyPlayApp(
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 },
                 onBack = { showExtrasScreen = false },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showReleasesScreen,
+            enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(160)),
+        ) {
+            ReleaseNotesScreen(
+                client = repo.client,
+                onBack = { showReleasesScreen = false },
             )
         }
 
@@ -1866,7 +1994,7 @@ private fun AppDetailScreen(
     var inspection by remember { mutableStateOf<ApkInspectionReport?>(null) }
     var vtStatus by remember { mutableStateOf<String?>(null) }
     var vtChecking by remember { mutableStateOf(false) }
-    var fullscreenImage by remember { mutableStateOf<String?>(null) }
+    var fullscreenIndex by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(app) {
         resolving = true
@@ -1882,24 +2010,50 @@ private fun AppDetailScreen(
         resolving = false
     }
 
-    if (fullscreenImage != null) {
+    if (fullscreenIndex != null && app.screenshots.isNotEmpty()) {
+        val shots = app.screenshots.take(8)
+        val pagerState = rememberPagerState(
+            initialPage = fullscreenIndex!!.coerceIn(0, shots.lastIndex),
+            pageCount = { shots.size },
+        )
         Dialog(
-            onDismissRequest = { fullscreenImage = null },
+            onDismissRequest = { fullscreenIndex = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(p.bg.copy(alpha = 0.96f))
-                    .clickable { fullscreenImage = null },
-                contentAlignment = Alignment.Center,
+                    .background(p.bg.copy(alpha = 0.97f)),
             ) {
-                AsyncImage(
-                    model = fullscreenImage,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                )
+                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        AsyncImage(
+                            model = shots[page],
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(20.dp),
+                        )
+                    }
+                }
+                Surface(
+                    color = p.surface.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
+                ) {
+                    Text(
+                        "${pagerState.currentPage + 1} / ${shots.size}",
+                        color = p.text,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { fullscreenIndex = null },
+                    modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Fechar", tint = p.text)
+                }
             }
         }
     }
@@ -2164,7 +2318,7 @@ private fun AppDetailScreen(
             if (app.screenshots.isNotEmpty()) {
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(app.screenshots.take(8)) { img ->
+                        itemsIndexed(app.screenshots.take(8)) { idx, img ->
                             AsyncImage(
                                 model = img,
                                 contentDescription = null,
@@ -2174,7 +2328,7 @@ private fun AppDetailScreen(
                                     .height(310.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(p.surfaceHigh)
-                                    .clickable { fullscreenImage = img },
+                                    .clickable { fullscreenIndex = idx },
                             )
                         }
                     }
