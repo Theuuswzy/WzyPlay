@@ -1,5 +1,10 @@
 package com.wzyplay.store.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.wzyplay.store.data.*
 import com.wzyplay.store.platform.ApkInstaller
+import com.wzyplay.store.platform.WzySounds
 
 enum class SortOption(val label: String) {
     RECENT("Adicionados recentemente"),
@@ -82,19 +89,21 @@ fun ExpressiveHomeScreen(
     val p = LocalWzyPalette.current
     var selectedCategory by remember { mutableStateOf("Início") }
     var onlyFavorites by remember { mutableStateOf(false) }
+    var onlyInstalled by remember { mutableStateOf(false) }
     var sortOption by remember { mutableStateOf(SortOption.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var visibleLimit by remember(selectedCategory, onlyFavorites, sortOption) { mutableStateOf(40) }
+    var visibleLimit by remember(selectedCategory, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
 
     val categories = remember(apps) {
         listOf("Início") + apps.map { it.category.ifBlank { "Utilitários" } }.distinct().sorted()
     }
 
-    val sortedApps = remember(apps, selectedCategory, onlyFavorites, sortOption, favorites) {
+    val sortedApps = remember(apps, selectedCategory, onlyFavorites, onlyInstalled, sortOption, favorites, installed) {
         val base = apps.filter { app ->
             val matchCat = selectedCategory == "Início" || app.category.equals(selectedCategory, ignoreCase = true)
             val matchFav = !onlyFavorites || favorites.contains(app.id.ifBlank { app.name })
-            matchCat && matchFav
+            val matchInst = !onlyInstalled || installed.containsKey(app.packageName)
+            matchCat && matchFav && matchInst
         }
         when (sortOption) {
             SortOption.RECENT -> base
@@ -107,6 +116,11 @@ fun ExpressiveHomeScreen(
     val recommended = remember(apps) { apps.take(14) }
     val pastelTints = if (isLightTheme) PastelCardColorsLight else PastelCardColorsDark
 
+    PullToRefreshBox(
+        isRefreshing = expandingIndex,
+        onRefresh = onRetryIndex,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(
         contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -188,11 +202,15 @@ fun ExpressiveHomeScreen(
                 }
 
                 item {
+                    val favBg by animateColorAsState(if (onlyFavorites) p.primary else p.surface, label = "favBg")
                     Surface(
                         shape = CircleShape,
-                        color = if (onlyFavorites) p.primary else p.surface,
+                        color = favBg,
                         border = BorderStroke(1.dp, if (onlyFavorites) p.primary else p.border),
-                        modifier = Modifier.size(38.dp).clickable { onlyFavorites = !onlyFavorites },
+                        modifier = Modifier.size(38.dp).clickable {
+                            WzySounds.tap()
+                            onlyFavorites = !onlyFavorites
+                        },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -205,13 +223,40 @@ fun ExpressiveHomeScreen(
                     }
                 }
 
-                items(categories) { cat ->
-                    val selected = selectedCategory == cat
+                item {
+                    val instBg by animateColorAsState(if (onlyInstalled) p.primary else p.surface, label = "instBg")
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (selected) p.primary else p.surface,
+                        color = instBg,
+                        border = BorderStroke(1.dp, if (onlyInstalled) p.primary else p.border),
+                        modifier = Modifier.clickable {
+                            WzySounds.tap()
+                            onlyInstalled = !onlyInstalled
+                        },
+                    ) {
+                        Text(
+                            text = "Instalados",
+                            color = if (onlyInstalled) p.onPrimary else p.text,
+                            fontWeight = if (onlyInstalled) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                items(categories) { cat ->
+                    val selected = selectedCategory == cat
+                    val chipBg by animateColorAsState(if (selected) p.primary else p.surface, label = "catBg")
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = chipBg,
                         border = BorderStroke(1.dp, if (selected) p.primary else p.border),
-                        modifier = Modifier.clickable { selectedCategory = cat },
+                        modifier = Modifier
+                            .animateContentSize()
+                            .clickable {
+                                WzySounds.tap()
+                                selectedCategory = cat
+                            },
                     ) {
                         Text(
                             text = cat,
@@ -277,7 +322,7 @@ fun ExpressiveHomeScreen(
         }
 
         // Modern Home Mode vs Category List Mode
-        if (selectedCategory == "Início" && !onlyFavorites && modernLayout) {
+        if (selectedCategory == "Início" && !onlyFavorites && !onlyInstalled && modernLayout) {
             // 4. Hero Banner Carousel with Dot Indicators
             if (featured.isNotEmpty()) {
                 item {
@@ -315,16 +360,22 @@ fun ExpressiveHomeScreen(
                             }
                         }
 
-                        // Pager indicator dots
+                        // Pager indicator dots (animated spring pill)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             repeat(featured.size) { idx ->
                                 val active = pagerState.currentPage == idx
+                                val dotWidth by animateDpAsState(
+                                    targetValue = if (active) 22.dp else 6.dp,
+                                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                                    label = "dotW",
+                                )
+                                val dotColor by animateColorAsState(if (active) p.primary else p.border, label = "dotC")
                                 Box(
                                     modifier = Modifier
                                         .height(6.dp)
-                                        .width(if (active) 20.dp else 6.dp)
+                                        .width(dotWidth)
                                         .clip(CircleShape)
-                                        .background(if (active) p.primary else p.border),
+                                        .background(dotColor),
                                 )
                             }
                         }
@@ -419,6 +470,7 @@ fun ExpressiveHomeScreen(
                     isInstalled = installed.containsKey(app.packageName),
                     onQuickDownload = { onQuickDownload(app) },
                     onClick = { onOpenApp(app) },
+                    modifier = Modifier.animateItem(),
                 )
             }
         } else {
@@ -430,6 +482,7 @@ fun ExpressiveHomeScreen(
                     isInstalled = installed.containsKey(app.packageName),
                     onQuickDownload = { onQuickDownload(app) },
                     onClick = { onOpenApp(app) },
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -446,6 +499,7 @@ fun ExpressiveHomeScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -455,13 +509,14 @@ private fun CategoryAppRow(
     isInstalled: Boolean,
     onQuickDownload: () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val p = LocalWzyPalette.current
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = p.surface,
         tonalElevation = 2.dp,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clickable(onClick = onClick),

@@ -3,8 +3,24 @@ package com.wzyplay.store.ui
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -283,80 +299,22 @@ fun WzyPlayApp(
         }
     }
 
-    if (showGuardianScreen) {
-        GuardianScreen(onBack = { showGuardianScreen = false })
-        return
+    // Keep last opened app so exit slide animation renders cleanly
+    var lastSelectedApp by remember { mutableStateOf<AppEntry?>(null) }
+    LaunchedEffect(selectedApp) {
+        if (selectedApp != null) lastSelectedApp = selectedApp
     }
 
-    if (showAboutScreen) {
-        AboutWzyScreen(
-            adsWatched = adsWatched,
-            onSupportAd = { onStatus ->
-                UnitySupport.showOptionalSupportAd(context, activity) { msg ->
-                    if (msg.contains("Obrigado por apoiar", ignoreCase = true)) {
-                        adsWatched = prefs.incrementAdsWatched()
-                    }
-                    onStatus(msg)
-                }
-            },
-            onOpenUrl = { url ->
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-            },
-            onBack = { showAboutScreen = false },
-        )
-        return
-    }
-
-    if (showAiScreen) {
-        val savedProv = runCatching { AiProvider.valueOf(prefs.getAiProviderName()) }.getOrDefault(AiProvider.GEMINI)
-        WzyAiScreen(
-            catalog = apps,
-            client = repo.client,
-            savedProvider = savedProv,
-            savedKey = prefs.getAiKey(),
-            savedModel = prefs.getAiModel(),
-            onSaveConfig = { prov, key, mod ->
-                prefs.setAiProviderName(prov.name)
-                prefs.setAiKey(key)
-                prefs.setAiModel(mod)
-            },
-            onOpenUrl = { url ->
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-            },
-            onOpenApp = { app ->
-                showAiScreen = false
-                selectedApp = app
-            },
-            onBack = { showAiScreen = false },
-        )
-        return
-    }
-
-    if (selectedApp != null) {
-        val currentApp = selectedApp!!
-        val appKey = currentApp.id.ifBlank { currentApp.name }
-        val related = remember(apps, currentApp) {
-            apps.filter {
-                it.category.equals(currentApp.category, ignoreCase = true) &&
-                    it.id != currentApp.id
-            }.take(8)
+    // Native Android Back gesture support
+    BackHandler(enabled = selectedApp != null || showAiScreen || showGuardianScreen || showAboutScreen || activeTab != StoreTab.HOME) {
+        WzySounds.tap()
+        when {
+            selectedApp != null -> selectedApp = null
+            showAiScreen -> showAiScreen = false
+            showGuardianScreen -> showGuardianScreen = false
+            showAboutScreen -> showAboutScreen = false
+            activeTab != StoreTab.HOME -> activeTab = StoreTab.HOME
         }
-        AppDetailScreen(
-            app = currentApp,
-            relatedApps = related,
-            installedInfo = installed[currentApp.packageName],
-            isFavorite = favorites.contains(appKey),
-            vtApiKey = prefs.getVirusTotalKey(),
-            onToggleFavorite = {
-                WzySounds.pop()
-                favorites = prefs.toggleFavorite(appKey)
-            },
-            onDownloadRecorded = { rec -> history = prefs.addHistory(rec) },
-            onOpenRelated = { selectedApp = it },
-            repo = repo,
-            onBack = { selectedApp = null },
-        )
-        return
     }
 
     if (showDownloadsSheet) {
@@ -397,7 +355,15 @@ fun WzyPlayApp(
             apps.filter { it.platform.equals("TV", ignoreCase = true) }.ifEmpty { ExtraCatalogs.tvApps }
         }
 
-        when (activeTab) {
+        AnimatedContent(
+            targetState = activeTab,
+            transitionSpec = {
+                (fadeIn(tween(210)) + scaleIn(initialScale = 0.985f, animationSpec = tween(210)))
+                    .togetherWith(fadeOut(tween(150)))
+            },
+            label = "mainTabTransition",
+        ) { currentTab ->
+        when (currentTab) {
             StoreTab.HOME -> ExpressiveHomeScreen(
                 apps = androidApps,
                 discoverApps = discoverApps,
@@ -651,6 +617,7 @@ fun WzyPlayApp(
                 },
             )
         }
+        }
 
         // Floating AI Sparkle Button (Estrela da IA)
         if (aiStarEnabled) {
@@ -700,13 +667,30 @@ fun WzyPlayApp(
                     }
                     navItems.forEach { (tab, icon, label) ->
                         val selected = activeTab == tab
+                        val pillBg by animateColorAsState(
+                            targetValue = if (selected) p.heroStart else Color.Transparent,
+                            animationSpec = tween(220),
+                            label = "pillBg",
+                        )
+                        val iconTint by animateColorAsState(
+                            targetValue = if (selected) p.primary else p.muted,
+                            animationSpec = tween(220),
+                            label = "iconTint",
+                        )
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = if (selected) p.heroStart else Color.Transparent,
-                            modifier = Modifier.clickable {
-                                WzySounds.tap()
-                                activeTab = tab
-                            },
+                            color = pillBg,
+                            modifier = Modifier
+                                .animateContentSize(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                                .clickable {
+                                    WzySounds.tap()
+                                    activeTab = tab
+                                },
                         ) {
                             Row(
                                 modifier = Modifier.padding(
@@ -726,12 +710,16 @@ fun WzyPlayApp(
                                     Icon(
                                         imageVector = icon,
                                         contentDescription = label,
-                                        tint = if (selected) p.primary else p.muted,
+                                        tint = iconTint,
                                         modifier = Modifier.size((20 * barScale).dp),
                                     )
                                 }
-                                if (selected) {
-                                    Text(label, color = p.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                AnimatedVisibility(
+                                    visible = selected,
+                                    enter = expandHorizontally(tween(200)) + fadeIn(tween(180)),
+                                    exit = shrinkHorizontally(tween(160)) + fadeOut(tween(120)),
+                                ) {
+                                    Text(label, color = p.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                                 }
                             }
                         }
@@ -752,6 +740,97 @@ fun WzyPlayApp(
                     label = { Text("Meus") },
                 )
                 NavigationBarItem(selected = activeTab == StoreTab.CONFIG, onClick = { activeTab = StoreTab.CONFIG }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Config") })
+            }
+        }
+
+        // Smooth Animated Overlay Screens (preserves scroll position underneath!)
+        AnimatedVisibility(
+            visible = showGuardianScreen,
+            enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(160)),
+        ) {
+            GuardianScreen(onBack = { showGuardianScreen = false })
+        }
+
+        AnimatedVisibility(
+            visible = showAboutScreen,
+            enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(160)),
+        ) {
+            AboutWzyScreen(
+                adsWatched = adsWatched,
+                onSupportAd = { onStatus ->
+                    UnitySupport.showOptionalSupportAd(context, activity) { msg ->
+                        if (msg.contains("Obrigado por apoiar", ignoreCase = true)) {
+                            adsWatched = prefs.incrementAdsWatched()
+                        }
+                        onStatus(msg)
+                    }
+                },
+                onOpenUrl = { url ->
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                },
+                onBack = { showAboutScreen = false },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showAiScreen,
+            enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(160)),
+        ) {
+            val savedProv = runCatching { AiProvider.valueOf(prefs.getAiProviderName()) }.getOrDefault(AiProvider.GEMINI)
+            WzyAiScreen(
+                catalog = apps,
+                client = repo.client,
+                savedProvider = savedProv,
+                savedKey = prefs.getAiKey(),
+                savedModel = prefs.getAiModel(),
+                onSaveConfig = { prov, key, mod ->
+                    prefs.setAiProviderName(prov.name)
+                    prefs.setAiKey(key)
+                    prefs.setAiModel(mod)
+                },
+                onOpenUrl = { url ->
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                },
+                onOpenApp = { app ->
+                    showAiScreen = false
+                    selectedApp = app
+                },
+                onBack = { showAiScreen = false },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = selectedApp != null,
+            enter = slideInHorizontally(tween(250)) { it / 3 } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(160)),
+        ) {
+            val currentApp = selectedApp ?: lastSelectedApp
+            if (currentApp != null) {
+                val appKey = currentApp.id.ifBlank { currentApp.name }
+                val related = remember(apps, currentApp) {
+                    apps.filter {
+                        it.category.equals(currentApp.category, ignoreCase = true) &&
+                            it.id != currentApp.id
+                    }.take(8)
+                }
+                AppDetailScreen(
+                    app = currentApp,
+                    relatedApps = related,
+                    installedInfo = installed[currentApp.packageName],
+                    isFavorite = favorites.contains(appKey),
+                    vtApiKey = prefs.getVirusTotalKey(),
+                    onToggleFavorite = {
+                        WzySounds.pop()
+                        favorites = prefs.toggleFavorite(appKey)
+                    },
+                    onDownloadRecorded = { rec -> history = prefs.addHistory(rec) },
+                    onOpenRelated = { selectedApp = it },
+                    repo = repo,
+                    onBack = { selectedApp = null },
+                )
             }
         }
     }

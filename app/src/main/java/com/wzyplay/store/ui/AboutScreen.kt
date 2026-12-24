@@ -21,7 +21,7 @@ import com.wzyplay.store.BuildConfig
 import com.wzyplay.store.data.WzyConfig
 
 private val WzyFaqs = listOf(
-    "De onde vêm os aplicativos?" to "Os APKs vêm diretamente dos repositórios oficiais no GitHub, GitLab, Codeberg e do catálogo aberto IzzyOnDroid.",
+    "De onde vêm os aplicativos?" to "Os APKs vêm diretamente dos repositórios oficiais no GitHub, GitLab e Codeberg, indexados diariamente pelo catálogo próprio do WzyPlay.",
     "Como funciona a verificação de segurança?" to "Todo APK baixado tem seu hash SHA-256 calculado no aparelho e inspecionado pelo ApkInspector (permissões, assinatura e ABIs), além da consulta opcional no VirusTotal.",
     "Os anúncios são obrigatórios?" to "Não! O WzyPlay não tem anúncios invasivos. O botão 'Abasteça o WzyPlay' só carrega o Unity Ads quando você escolhe voluntariamente apoiar.",
     "Como atualizar o próprio WzyPlay?" to "Quando uma nova versão é publicada, o app exibe um aviso no topo da tela inicial e instala por cima sem perder seus favoritos.",
@@ -158,11 +158,11 @@ fun AboutWzyScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Novidades da versão ${BuildConfig.VERSION_NAME}", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text(
-                            "• 1.423+ aplicativos reais com ícones e screenshots\n" +
-                                "• Abas PC, TV, Shizuku e Magisk configuráveis\n" +
-                                "• WzyPlay IA + Guardian (exportar APK e permissões)\n" +
+                            "• Auto-atualização em segundo plano com notificação do Android\n" +
+                                "• Catálogo próprio com 1.467+ aplicativos (Android, TV e PC)\n" +
+                                "• WzyPlay IA + Guardian (exportar APK e auditoria de permissões)\n" +
                                 "• 6 ícones alternativos do app + 5 temas + 4 paletas\n" +
-                                "• Suporte a .apks/.xapk, HTTP Range e ETag/304",
+                                "• Suporte a .apks/.xapk, SHA-256 e downloads retomáveis",
                             color = p.muted,
                             fontSize = 12.sp,
                             lineHeight = 18.sp,

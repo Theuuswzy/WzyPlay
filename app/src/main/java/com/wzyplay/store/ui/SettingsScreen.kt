@@ -2,6 +2,14 @@ package com.wzyplay.store.ui
 
 import android.os.Environment
 import android.os.StatFs
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -108,8 +116,26 @@ fun BentoSettingsScreen(
     val (freeGb, usedGb) = remember { getStorageStats() }
     val usedRatio = (usedGb / (freeGb + usedGb).coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
 
-    // Sub-page: Visual e estilo
-    if (subPage == SettingsSubPage.VISUAL) {
+    BackHandler(enabled = subPage != SettingsSubPage.MAIN) {
+        WzySounds.tap()
+        subPage = SettingsSubPage.MAIN
+    }
+
+    AnimatedContent(
+        targetState = subPage,
+        transitionSpec = {
+            if (targetState != SettingsSubPage.MAIN) {
+                (slideInHorizontally(animationSpec = tween(240)) { it / 4 } + fadeIn(tween(220)))
+                    .togetherWith(slideOutHorizontally(animationSpec = tween(200)) { -it / 6 } + fadeOut(tween(180)))
+            } else {
+                (slideInHorizontally(animationSpec = tween(240)) { -it / 4 } + fadeIn(tween(220)))
+                    .togetherWith(slideOutHorizontally(animationSpec = tween(200)) { it / 4 } + fadeOut(tween(180)))
+            }
+        },
+        label = "settingsSubPage",
+    ) { currentSub ->
+    when (currentSub) {
+    SettingsSubPage.VISUAL -> {
         SettingsSubScaffold("Visual e estilo", "Tema, paleta, ícone, fonte e barra", onBack = { subPage = SettingsSubPage.MAIN }) {
             // 5 visual theme preview cards
             item {
@@ -236,11 +262,9 @@ fun BentoSettingsScreen(
                 }
             }
         }
-        return
     }
 
-    // Sub-page: Navegação, Sons & IA
-    if (subPage == SettingsSubPage.NAV_AI) {
+    SettingsSubPage.NAV_AI -> {
         SettingsSubScaffold("Navegação, Sons e IA", "Abas visíveis, efeitos sonoros e WzyPlay IA", onBack = { subPage = SettingsSubPage.MAIN }) {
             item {
                 SettingsGroupCard("Abas extras da barra") {
@@ -266,11 +290,9 @@ fun BentoSettingsScreen(
                 }
             }
         }
-        return
     }
 
-    // Sub-page: Segurança & Instalador
-    if (subPage == SettingsSubPage.SECURITY) {
+    SettingsSubPage.SECURITY -> {
         SettingsSubScaffold("Segurança e Instalador", "Guardian, VirusTotal e APK local", onBack = { subPage = SettingsSubPage.MAIN }) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -364,9 +386,9 @@ fun BentoSettingsScreen(
                 }
             }
         }
-        return
     }
 
+    SettingsSubPage.MAIN -> {
     // MAIN CLEAN BENTO HUB
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
@@ -545,7 +567,25 @@ fun BentoSettingsScreen(
                     Text("Atualizar WzyPlay para ${storeUpdate.versionName}", fontWeight = FontWeight.Bold)
                 }
             }
+        } else {
+            item {
+                OutlinedButton(
+                    onClick = {
+                        WzySounds.tap()
+                        onClearCache()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Icon(Icons.Filled.SystemUpdate, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Verificar atualizações do WzyPlay (v${BuildConfig.VERSION_NAME})", fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
+    }
+    }
+    }
     }
 }
 
