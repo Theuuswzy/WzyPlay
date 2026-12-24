@@ -73,6 +73,7 @@ import com.wzyplay.store.platform.UnitySupport
 import com.wzyplay.store.platform.UpdateScheduler
 import com.wzyplay.store.platform.VirusTotalClient
 import com.wzyplay.store.platform.WzyDownloadNotifier
+import com.wzyplay.store.platform.WzyDownloadService
 import com.wzyplay.store.platform.WzySounds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -157,7 +158,17 @@ fun WzyPlayApp(
     var bestGameScore by remember { mutableStateOf(prefs.getMiniGameBest()) }
     var adsWatched by remember { mutableStateOf(prefs.getAdsWatched()) }
     var showDownloadsSheet by remember { mutableStateOf(false) }
+    val serviceDownloads by WzyDownloadService.downloads.collectAsState()
     var activeDownloads by remember { mutableStateOf<List<ActiveDownload>>(emptyList()) }
+    val combinedDownloads = remember(serviceDownloads, activeDownloads) {
+        val byId = LinkedHashMap<String, ActiveDownload>()
+        activeDownloads.forEach { byId[it.appId] = it }
+        serviceDownloads.forEach { byId[it.appId] = it }
+        byId.values.toList()
+    }
+    LaunchedEffect(Unit) {
+        WzyDownloadService.setMaxConcurrent(prefs.getMaxConcurrentDownloads())
+    }
     val activeJobs = remember { mutableMapOf<String, Job>() }
     val downloadGate = remember { DownloadQueueGate(prefs.getMaxConcurrentDownloads()) }
     var dismissedNotice by remember { mutableStateOf(prefs.getDismissedAnnouncement()) }
@@ -190,52 +201,25 @@ fun WzyPlayApp(
         activeJobs[key]?.cancel()
         val job = scope.launch {
             activeDownloads = activeDownloads.filterNot { it.appId == key } +
-                ActiveDownload(key, app.name, "${app.name}.apk", 0f, "Na fila")
-            downloadGate.runQueued(
-                onQueued = {
-                    activeDownloads = activeDownloads.map {
-                        if (it.appId == key) it.copy(status = "Aguardando na fila") else it
-                    }
-                },
-            ) {
-                activeDownloads = activeDownloads.map {
-                    if (it.appId == key) it.copy(status = "Resolvendo") else it
+                ActiveDownload(key, app.name, "${app.name}.apk", 0f, "Resolvendo")
+            repo.resolveLatestApk(app)
+                .onSuccess { resolved ->
+                    activeDownloads = activeDownloads.filterNot { it.appId == key }
+                    WzyDownloadService.enqueue(
+                        context = context,
+                        appId = key,
+                        appName = app.name,
+                        versionName = resolved.versionName,
+                        url = resolved.downloadUrl,
+                        fileName = resolved.fileName,
+                        wifiOnly = wifiOnly,
+                    )
                 }
-                repo.resolveLatestApk(app)
-                    .onSuccess { resolved ->
-                        ApkInstaller.downloadApk(
-                            context = context,
-                            client = repo.client,
-                            url = resolved.downloadUrl,
-                            fileName = resolved.fileName,
-                            wifiOnly = wifiOnly,
-                            onProgress = { prog ->
-                                WzyDownloadNotifier.showProgress(context, key, app.name, prog)
-                                activeDownloads = activeDownloads.map {
-                                    if (it.appId == key) it.copy(fileName = resolved.fileName, progress = prog, status = "Baixando") else it
-                                }
-                            },
-                        ).onSuccess { dl ->
-                            WzySounds.success()
-                            WzyDownloadNotifier.showComplete(context, key, app.name)
-                            activeDownloads = activeDownloads.filterNot { it.appId == key }
-                            history = prefs.addHistory(
-                                DownloadRecord(key, app.name, resolved.versionName, resolved.fileName, dl.sha256, System.currentTimeMillis()),
-                            )
-                            BundleInstaller.installPackageOrBundle(context, dl.file)
-                        }.onFailure { err ->
-                            WzyDownloadNotifier.dismiss(context, key)
-                            activeDownloads = activeDownloads.map {
-                                if (it.appId == key) it.copy(status = err.message ?: "Erro") else it
-                            }
-                        }
+                .onFailure { err ->
+                    activeDownloads = activeDownloads.map {
+                        if (it.appId == key) it.copy(status = err.message ?: "Indisponível") else it
                     }
-                    .onFailure { err ->
-                        activeDownloads = activeDownloads.map {
-                            if (it.appId == key) it.copy(status = err.message ?: "Indisponível") else it
-                        }
-                    }
-            }
+                }
             activeJobs.remove(key)
         }
         activeJobs[key] = job
@@ -482,11 +466,12 @@ fun WzyPlayApp(
 
     if (showDownloadsSheet) {
         DownloadsBottomSheet(
-            activeDownloads = activeDownloads,
+            activeDownloads = combinedDownloads,
             history = history,
             updatesCount = updatesCount,
             onCancel = { id ->
                 activeJobs.remove(id)?.cancel()
+                WzyDownloadService.cancel(context, id)
                 activeDownloads = activeDownloads.filterNot { it.appId == id }
             },
             onClearHistory = {
@@ -539,7 +524,7 @@ fun WzyPlayApp(
                 indexError = indexError,
                 favorites = favorites,
                 installed = installed,
-                activeDownloads = activeDownloads,
+                activeDownloads = combinedDownloads,
                 updatesCount = updatesCount,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
@@ -797,7 +782,10 @@ fun WzyPlayApp(
                 onOpenExtras = { showExtrasScreen = true },
                 onOpenReleases = { showReleasesScreen = true },
                 onOpenOnboarding = { showOnboarding = true },
-                onChangeMaxConcurrent = { limit -> downloadGate.maxConcurrent = limit },
+                onChangeMaxConcurrent = { limit ->
+                    downloadGate.maxConcurrent = limit
+                    WzyDownloadService.setMaxConcurrent(limit)
+                },
                 onPickLocalApk = {
                     runCatching {
                         localApkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
@@ -2126,6 +2114,29 @@ private fun AppDetailScreen(
                 }
             }
 
+            // Play Store-style 4-card info summary grid
+            item {
+                val verText = (resolved?.versionName ?: app.displayVersion).take(14)
+                val abiText = resolved?.abiLabel ?: "Universal"
+                val sizeText = when {
+                    resolved != null && resolved.sizeBytes > 0L -> ApkInstaller.formatBytes(resolved.sizeBytes)
+                    app.sizeBytes > 0L -> ApkInstaller.formatBytes(app.sizeBytes)
+                    app.size.isNotBlank() -> app.size
+                    else -> "—"
+                }
+                val starsText = formatStars(app.stars).ifBlank { app.source.ifBlank { "Oficial" } }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DetailInfoTile("Versão", verText, Modifier.weight(1f))
+                        DetailInfoTile("Arquitetura", abiText, Modifier.weight(1f))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DetailInfoTile("Tamanho", sizeText, Modifier.weight(1f))
+                        DetailInfoTile("Popularidade", if (app.stars > 0) "★ $starsText" else starsText, Modifier.weight(1f))
+                    }
+                }
+            }
+
             if (variants.size > 1) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2347,10 +2358,11 @@ private fun AppDetailScreen(
 
             if (resolved != null && resolved.notes.isNotBlank()) {
                 item {
+                    val cleanNotes = remember(resolved.notes) { formatReleaseNotes(resolved.notes) }
                     Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Novidades da versão", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text(resolved.notes.take(800), color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
+                            Text("O que há de novo", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(cleanNotes, color = p.muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                     }
                 }
@@ -2382,4 +2394,35 @@ private fun AppDetailScreen(
             }
         }
     }
+}
+
+@Composable
+private fun DetailInfoTile(label: String, value: String, modifier: Modifier = Modifier) {
+    val p = LocalWzyPalette.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = p.surface,
+        border = BorderStroke(1.dp, p.border),
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(value, color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = p.muted, fontSize = 11.sp)
+        }
+    }
+}
+
+private fun formatReleaseNotes(raw: String): String {
+    return raw
+        .replace(Regex("!\\[[^\\]]*]\\([^)]*\\)"), "")
+        .replace(Regex("<[^>]+>"), "")
+        .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
+        .replace(Regex("(?m)^#{1,6}\\s*"), "")
+        .replace("**", "")
+        .replace("__", "")
+        .replace("`", "")
+        .replace(Regex("(?m)^[-*]\\s+"), "• ")
+        .replace(Regex("\\n{3,}"), "\n\n")
+        .trim()
+        .take(1000)
 }

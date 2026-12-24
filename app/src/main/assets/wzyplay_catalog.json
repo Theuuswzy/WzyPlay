@@ -216,7 +216,7 @@
     "id": "mihon",
     "name": "Mihon",
     "description": "Leitor rápido e completo de mangás e quadrinhos com biblioteca organizada e leitura offline.",
-    "icon": "https://avatars.githubusercontent.com/u/156513628?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/mihonapp/mihon/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v0.21.3",
     "latestVersion": "v0.21.3",
     "downloadUrl": "https://github.com/mihonapp/mihon/releases/download/v0.21.3/mihon-arm64-v8a-v0.21.3.apk",
@@ -231,7 +231,11 @@
     "stars": 26483,
     "featured": true,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/mihonapp/mihon/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/mihonapp/mihon/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/mihonapp/mihon/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "kotatsu",
@@ -262,7 +266,7 @@
     "id": "aniyomi",
     "name": "Aniyomi",
     "description": "Biblioteca unificada para mangás e animes com suporte a extensões e player integrado.",
-    "icon": "https://avatars.githubusercontent.com/u/136799407?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/aniyomiorg/aniyomi/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v0.18.2.1",
     "latestVersion": "v0.18.2.1",
     "downloadUrl": "https://github.com/aniyomiorg/aniyomi/releases/download/v0.18.2.1/aniyomi-arm64-v8a-v0.18.2.1.apk",
@@ -531,7 +535,7 @@
     "id": "amarok",
     "name": "Amarok",
     "description": "Oculte aplicativos e arquivos privados com um toque usando Shizuku ou Root.",
-    "icon": "https://avatars.githubusercontent.com/u/41465688?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/deltazefiro/Amarok-Hider/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v0.10.1",
     "latestVersion": "v0.10.1",
     "downloadUrl": "https://github.com/deltazefiro/Amarok-Hider/releases/download/v0.10.1/Amarok-v0.10.1-foss.apk",
@@ -546,7 +550,11 @@
     "stars": 3399,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/deltazefiro/Amarok-Hider/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/deltazefiro/Amarok-Hider/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/deltazefiro/Amarok-Hider/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "sdmaid-se",
@@ -1272,7 +1280,7 @@
     "id": "gh_338719962",
     "name": "Spotube",
     "description": "🎧 Open source music streaming app! Available for both desktop & mobile!",
-    "icon": "https://avatars.githubusercontent.com/u/263316120?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/team-spotube/spotube/HEAD/metadata/en-US/images/icon.png",
     "version": "v6.2.0",
     "latestVersion": "v6.2.0",
     "downloadUrl": "https://github.com/team-spotube/spotube/releases/download/v6.2.0/Spotube-android-all-arch.apk",
@@ -1293,7 +1301,7 @@
     "id": "gh_798049841",
     "name": "Kazumi",
     "description": "基于自定义规则的番剧采集APP，支持流媒体在线观看，支持弹幕，支持实时超分辨率。",
-    "icon": "https://avatars.githubusercontent.com/u/34627277?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/Predidit/Kazumi/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "2.5.1",
     "latestVersion": "2.5.1",
     "downloadUrl": "https://github.com/Predidit/Kazumi/releases/download/2.5.1/Kazumi_android_2.5.1.apk",
@@ -1308,7 +1316,11 @@
     "stars": 46843,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/Predidit/Kazumi/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/Predidit/Kazumi/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/Predidit/Kazumi/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_661957079",
@@ -1356,7 +1368,7 @@
     "id": "gh_1101281251",
     "name": "Komi Store",
     "description": "🩵 A free, open-source app store for developers' releases on GitHub, Codeberg & Forgejo — browse, discover, and install apps with one click. Formerly GitHub Store.",
-    "icon": "https://avatars.githubusercontent.com/u/323530639?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/komi-store/komi-store/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v1.9.4",
     "latestVersion": "v1.9.4",
     "downloadUrl": "https://github.com/komi-store/komi-store/releases/download/v1.9.4/Komi-Store-1.9.4.apk",
@@ -1461,7 +1473,7 @@
     "id": "gh_677376114",
     "name": "Metrolist",
     "description": "Material Design YouTube Music client for Android, iOS and desktop",
-    "icon": "https://avatars.githubusercontent.com/u/260068764?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/MetrolistGroup/Metrolist/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v14.2.0",
     "latestVersion": "v14.2.0",
     "downloadUrl": "https://github.com/MetrolistGroup/Metrolist/releases/download/v14.2.0/Metrolist-foss.apk",
@@ -1482,7 +1494,7 @@
     "id": "gh_478710402",
     "name": "ImageToolbox",
     "description": "🖼️ Image Toolbox is a powerful app for advanced image manipulation. It offers dozens of features, from basic tools like crop and draw to filters, OCR, and a wide range of image processing options",
-    "icon": "https://avatars.githubusercontent.com/u/52178347?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/T8RIN/ImageToolbox/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "4.2.0",
     "latestVersion": "4.2.0",
     "downloadUrl": "https://github.com/T8RIN/ImageToolbox/releases/download/4.2.0/image-toolbox-4.2.0-arm64-v8a.apk",
@@ -1503,7 +1515,7 @@
     "id": "gh_142308181",
     "name": "Gsy Github App Flutter",
     "description": "Flutter 超完整的开源项目，���能丰富，适合学习和日常使用。GSYGithubApp 系列的优势：我们目前已经拥有 Flutter、Weex、ReactNative、Kotlin View、Kotlin Jetpack Compose ，Compose MultiPlatform，Harmony ArkUI 七个版本，功能齐全，项目框架内技术涉及面广，完成度高，持续维护，配套文章，适合全面学习，对比参考。",
-    "icon": "https://avatars.githubusercontent.com/u/10770362?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/CarGuo/gsy_github_app_flutter/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "8.2.2",
     "latestVersion": "8.2.2",
     "downloadUrl": "https://github.com/CarGuo/gsy_github_app_flutter/releases/download/8.2.2/app-release.apk",
@@ -1545,7 +1557,7 @@
     "id": "gh_628160489",
     "name": "SimpMusic",
     "description": "A cross-platform music app using YouTube Music for backend",
-    "icon": "https://avatars.githubusercontent.com/u/113747128?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/maxrave-dev/SimpMusic/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v2.9.0",
     "latestVersion": "v2.9.0",
     "downloadUrl": "https://github.com/maxrave-dev/SimpMusic/releases/download/v2.9.0/SimpMusic-foss-arm64-v8a-release.apk",
@@ -1560,7 +1572,10 @@
     "stars": 15105,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/maxrave-dev/SimpMusic/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg",
+      "https://raw.githubusercontent.com/maxrave-dev/SimpMusic/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg"
+    ]
   },
   {
     "id": "gh_1438540053",
@@ -1671,7 +1686,7 @@
     "id": "gh_1048623630",
     "name": "ArchiveTune",
     "description": "🌸 The Cutest Music Player With Support Local File and Youtube Music for Android!",
-    "icon": "https://avatars.githubusercontent.com/u/107134739?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/rukamori/ArchiveTune/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v16.1.0",
     "latestVersion": "v16.1.0",
     "downloadUrl": "https://github.com/rukamori/ArchiveTune/releases/download/v16.1.0/app-gms-mobile-arm64-release.apk",
@@ -1692,7 +1707,7 @@
     "id": "gh_405856817",
     "name": "ServerBox",
     "description": "ServerBox — Cross-platform server monitor & management app (SSH/Mosh, SFTP, Docker/Podman, Proxmox VE, BMC, AI Agent, and more) with self-hosted web Monitor, in Flutter & Rust.",
-    "icon": "https://avatars.githubusercontent.com/u/10864310?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/lollipopkit/ServerBox/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v1.0.2205",
     "latestVersion": "v1.0.2205",
     "downloadUrl": "https://github.com/lollipopkit/ServerBox/releases/download/v1.0.2205/ServerBox_v1.0.2205_arm64.apk",
@@ -1707,7 +1722,10 @@
     "stars": 9373,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/lollipopkit/ServerBox/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg",
+      "https://raw.githubusercontent.com/lollipopkit/ServerBox/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg"
+    ]
   },
   {
     "id": "gh_178835117",
@@ -1755,7 +1773,7 @@
     "id": "gh_681215919",
     "name": "APatch",
     "description": "The patching of Android kernel and Android system",
-    "icon": "https://avatars.githubusercontent.com/u/12316019?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/bmax121/APatch/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "11307",
     "latestVersion": "11307",
     "downloadUrl": "https://github.com/bmax121/APatch/releases/download/11307/APatch_11307_6ccd02f_HEAD-release-signed.apk",
@@ -1776,7 +1794,7 @@
     "id": "gh_217150613",
     "name": "Acode",
     "description": "Acode - powerful text/code editor for android/ios",
-    "icon": "https://avatars.githubusercontent.com/u/190915915?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/Acode-Foundation/Acode/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v1.13.11",
     "latestVersion": "v1.13.11",
     "downloadUrl": "https://github.com/Acode-Foundation/Acode/releases/download/v1.13.11/app-fdroid.apk",
@@ -1791,7 +1809,11 @@
     "stars": 8315,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/Acode-Foundation/Acode/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/Acode-Foundation/Acode/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/Acode-Foundation/Acode/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_884278258",
@@ -1818,7 +1840,7 @@
     "id": "gh_510342492",
     "name": "Client",
     "description": "Clutterfree F-Droid client, [mirror] https://codeberg.org/droidify/client",
-    "icon": "https://avatars.githubusercontent.com/u/123971387?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/Droid-ify/client/HEAD/metadata/en-US/images/icon.png",
     "version": "v0.7.8",
     "latestVersion": "v0.7.8",
     "downloadUrl": "https://github.com/Droid-ify/client/releases/download/v0.7.8/app-release.apk",
@@ -1839,7 +1861,7 @@
     "id": "gh_12989790",
     "name": "Moonlight Android",
     "description": "GameStream client for Android",
-    "icon": "https://avatars.githubusercontent.com/u/6118379?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/moonlight-stream/moonlight-android/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v12.2",
     "latestVersion": "v12.2",
     "downloadUrl": "https://github.com/moonlight-stream/moonlight-android/releases/download/v12.2/app-nonRoot-release.apk",
@@ -1902,7 +1924,7 @@
     "id": "gh_418086942",
     "name": "Plain App",
     "description": "🔥 PlainApp is an open-source app that lets you securely manage your phone from a web browser. Access files, media, contacts, SMS, calls, and more through a simple, easy-to-use interface on your desktop.",
-    "icon": "https://avatars.githubusercontent.com/u/262618287?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/plainhub/plain-app/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v4.0.15",
     "latestVersion": "v4.0.15",
     "downloadUrl": "https://github.com/plainhub/plain-app/releases/download/v4.0.15/PlainApp-4.0.15-64bit-Recommended.apk",
@@ -1917,13 +1939,17 @@
     "stars": 7461,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/plainhub/plain-app/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/plainhub/plain-app/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/plainhub/plain-app/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_248400799",
     "name": "LibChecker",
     "description": "An app to view libraries used in apps in your device.",
-    "icon": "https://avatars.githubusercontent.com/u/116417672?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/LibChecker/LibChecker/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "2.5.5.1",
     "latestVersion": "2.5.5.1",
     "downloadUrl": "https://github.com/LibChecker/LibChecker/releases/download/2.5.5.1/LibChecker-2.5.5.1.2a0850a-2955-foss-release.apk",
@@ -1965,7 +1991,7 @@
     "id": "gh_987110251",
     "name": "PixelPlayer",
     "description": "privacy-first Android music player built with Material 3 Expressive. Play offline, sync lyrics, fine-tune with equalizer presets, and cast to your devices.",
-    "icon": "https://avatars.githubusercontent.com/u/293479816?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/PixelPlayerHQ/PixelPlayer/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "0.7.5-beta",
     "latestVersion": "0.7.5-beta",
     "downloadUrl": "https://github.com/PixelPlayerHQ/PixelPlayer/releases/download/0.7.5-beta/PixelPlayer-arm64-v8a.apk",
@@ -2070,7 +2096,7 @@
     "id": "gh_21833183",
     "name": "AmazeFileManager",
     "description": "Material design file manager for Android",
-    "icon": "https://avatars.githubusercontent.com/u/30984365?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/TeamAmaze/AmazeFileManager/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v3.11.5",
     "latestVersion": "v3.11.5",
     "downloadUrl": "https://github.com/TeamAmaze/AmazeFileManager/releases/download/v3.11.5/app-fdroid-release.apk",
@@ -2085,7 +2111,11 @@
     "stars": 6527,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/TeamAmaze/AmazeFileManager/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/TeamAmaze/AmazeFileManager/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/TeamAmaze/AmazeFileManager/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_104254445",
@@ -2196,7 +2226,7 @@
     "id": "gh_270683546",
     "name": "Rethink App",
     "description": "DNS over HTTPS / DNS over Tor / DNSCrypt client, WireGuard proxifier, firewall, and connection tracker for Android.",
-    "icon": "https://avatars.githubusercontent.com/u/68689239?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/celzero/rethink-app/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v0.5.8",
     "latestVersion": "v0.5.8",
     "downloadUrl": "https://github.com/celzero/rethink-app/releases/download/v0.5.8/rethink-70-arm64-v8a.apk",
@@ -2217,7 +2247,7 @@
     "id": "gh_239663876",
     "name": "InnerTune",
     "description": "A Material 3 YouTube Music client for Android",
-    "icon": "https://avatars.githubusercontent.com/u/39427017?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/z-huang/InnerTune/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v0.5.10",
     "latestVersion": "v0.5.10",
     "downloadUrl": "https://github.com/z-huang/InnerTune/releases/download/v0.5.10/InnerTune_v0.5.10_full_arm64-v8a.apk",
@@ -2238,7 +2268,7 @@
     "id": "gh_633432671",
     "name": "Miru App",
     "description": "🎉 A versatile application that is free, open-source, and supports extension sources for videos, comics, and novels, available on Android, Windows, and Web platforms.",
-    "icon": "https://avatars.githubusercontent.com/u/122196438?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/miru-project/miru-app/HEAD/metadata/en-US/images/icon.png",
     "version": "v1.8.1",
     "latestVersion": "v1.8.1",
     "downloadUrl": "https://github.com/miru-project/miru-app/releases/download/v1.8.1/app-arm64-v8a-release.apk",
@@ -2301,7 +2331,7 @@
     "id": "gh_200468551",
     "name": "Aves",
     "description": "Aves is a gallery and metadata explorer app, built for Android with Flutter.",
-    "icon": "https://avatars.githubusercontent.com/u/13898333?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/deckerst/aves/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v1.15.14",
     "latestVersion": "v1.15.14",
     "downloadUrl": "https://github.com/deckerst/aves/releases/download/v1.15.14/app-izzy-arm64-v8a-release.apk",
@@ -2316,13 +2346,17 @@
     "stars": 5697,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/deckerst/aves/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/deckerst/aves/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/deckerst/aves/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_407972408",
     "name": "Kvaesitso",
     "description": "A search-focused Android launcher",
-    "icon": "https://avatars.githubusercontent.com/u/15646950?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/MM2-0/Kvaesitso/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v1.42.2",
     "latestVersion": "v1.42.2",
     "downloadUrl": "https://github.com/MM2-0/Kvaesitso/releases/download/v1.42.2/de.mm20.launcher2.release-v1.42.2.apk",
@@ -2343,7 +2377,7 @@
     "id": "gh_142573775",
     "name": "RetroMusicPlayer",
     "description": "Best Material You Design music player for Android",
-    "icon": "https://avatars.githubusercontent.com/u/84670735?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/RetroMusicPlayer/RetroMusicPlayer/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v7.0.3",
     "latestVersion": "v7.0.3",
     "downloadUrl": "https://github.com/RetroMusicPlayer/RetroMusicPlayer/releases/download/v7.0.3/app-fdroid-release.apk",
@@ -2358,7 +2392,10 @@
     "stars": 5452,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/RetroMusicPlayer/RetroMusicPlayer/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg",
+      "https://raw.githubusercontent.com/RetroMusicPlayer/RetroMusicPlayer/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg"
+    ]
   },
   {
     "id": "gh_554140954",
@@ -2400,7 +2437,9 @@
     "stars": 5416,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/spieglt/FlyingCarpet/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png"
+    ]
   },
   {
     "id": "gh_743200516",
@@ -2448,7 +2487,7 @@
     "id": "gh_516598834",
     "name": "Saber",
     "description": "The cross-platform open-source app built for handwriting",
-    "icon": "https://avatars.githubusercontent.com/u/148824533?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/saber-notes/saber/HEAD/metadata/en-US/images/icon.png",
     "version": "v1.38.0",
     "latestVersion": "v1.38.0",
     "downloadUrl": "https://github.com/saber-notes/saber/releases/download/v1.38.0/Saber_FOSS_v1.38.0.apk",
@@ -2490,7 +2529,7 @@
     "id": "gh_707667804",
     "name": "Bluetooth LE Spam",
     "description": "Aplicativo oficial publicado no GitHub.",
-    "icon": "https://avatars.githubusercontent.com/u/5880491?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/simondankelmann/Bluetooth-LE-Spam/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v1.0.9",
     "latestVersion": "v1.0.9",
     "downloadUrl": "https://github.com/simondankelmann/Bluetooth-LE-Spam/releases/download/v1.0.9/app-debug.apk",
@@ -2505,13 +2544,17 @@
     "stars": 5052,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/simondankelmann/Bluetooth-LE-Spam/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/simondankelmann/Bluetooth-LE-Spam/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/simondankelmann/Bluetooth-LE-Spam/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_598940882",
     "name": "Nextplayer",
     "description": "An Android native video player",
-    "icon": "https://avatars.githubusercontent.com/u/66936649?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/anilbeesetti/nextplayer/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v0.22.0",
     "latestVersion": "v0.22.0",
     "downloadUrl": "https://github.com/anilbeesetti/nextplayer/releases/download/v0.22.0/nextplayer-v0.22.0-arm64-v8a.apk",
@@ -2526,7 +2569,11 @@
     "stars": 5032,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/anilbeesetti/nextplayer/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/anilbeesetti/nextplayer/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/anilbeesetti/nextplayer/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_342909700",
@@ -2595,7 +2642,7 @@
     "id": "gh_288218307",
     "name": "Auxio",
     "description": "A simple, rational music player for android",
-    "icon": "https://avatars.githubusercontent.com/u/65370175?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/OxygenCobalt/Auxio/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v4.1.5",
     "latestVersion": "v4.1.5",
     "downloadUrl": "https://github.com/OxygenCobalt/Auxio/releases/download/v4.1.5/Auxio_v4.1.5.apk",
@@ -2616,7 +2663,7 @@
     "id": "gh_435123691",
     "name": "Musify",
     "description": "Unlock the full potential of music: Stream effortlessly with one app!",
-    "icon": "https://avatars.githubusercontent.com/u/79704324?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/gokadzev/Musify/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "10.8.3",
     "latestVersion": "10.8.3",
     "downloadUrl": "https://github.com/gokadzev/Musify/releases/download/10.8.3/Musify-arm64-v8a.apk",
@@ -2658,7 +2705,7 @@
     "id": "gh_227615179",
     "name": "Android App",
     "description": "Official ProtonVPN Android app",
-    "icon": "https://avatars.githubusercontent.com/u/25028530?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/ProtonVPN/android-app/HEAD/metadata/en-US/images/icon.png",
     "version": "5.22.38.0",
     "latestVersion": "5.22.38.0",
     "downloadUrl": "https://github.com/ProtonVPN/android-app/releases/download/5.22.38.0/ProtonVPN-5.22.38.0.605223800.-production-vanilla-direct-release.apk",
@@ -2694,13 +2741,17 @@
     "stars": 4457,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/fumiama/copymanga/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/fumiama/copymanga/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/fumiama/copymanga/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_970794049",
     "name": "Vivi Music",
     "description": "Vivi-Music is an expressive Material 3–based YouTube Music client for Android.",
-    "icon": "https://avatars.githubusercontent.com/u/208284282?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/vivizzz007/vivi-music/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v7.0.5",
     "latestVersion": "v7.0.5",
     "downloadUrl": "https://github.com/vivizzz007/vivi-music/releases/download/v7.0.5/izzydroid-universal-foss-release.apk",
@@ -2715,13 +2766,17 @@
     "stars": 4452,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/vivizzz007/vivi-music/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/vivizzz007/vivi-music/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/vivizzz007/vivi-music/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_1109834595",
     "name": "Essentials",
     "description": "Essential tools and mods for Android nerds",
-    "icon": "https://avatars.githubusercontent.com/u/68902530?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/sameerasw/essentials/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v23.2",
     "latestVersion": "v23.2",
     "downloadUrl": "https://github.com/sameerasw/essentials/releases/download/v23.2/app-release.apk",
@@ -2742,7 +2797,7 @@
     "id": "gh_371924281",
     "name": "Findroid",
     "description": "Third-party native Jellyfin Android app",
-    "icon": "https://avatars.githubusercontent.com/u/32322857?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/jarnedemeulemeester/findroid/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v1.2.1",
     "latestVersion": "v1.2.1",
     "downloadUrl": "https://github.com/jarnedemeulemeester/findroid/releases/download/v1.2.1/findroid-v1.2.1-libre-arm64-v8a.apk",
@@ -2784,7 +2839,7 @@
     "id": "gh_1079329832",
     "name": "Flow",
     "description": "A modern, feature-rich YouTube and YouTube  Music client with local recommendation for Android built with Jetpack Compose",
-    "icon": "https://avatars.githubusercontent.com/u/295878367?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/Flow-Tube/Flow/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v3.0.5",
     "latestVersion": "v3.0.5",
     "downloadUrl": "https://github.com/Flow-Tube/Flow/releases/download/v3.0.5/flow-arm64-v8a.apk",
@@ -2847,7 +2902,7 @@
     "id": "gh_5550567",
     "name": "Android",
     "description": ":phone: The ownCloud Android App",
-    "icon": "https://avatars.githubusercontent.com/u/1645051?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/owncloud/android/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v5.0.0",
     "latestVersion": "v5.0.0",
     "downloadUrl": "https://github.com/owncloud/android/releases/download/v5.0.0/owncloud_5.0.0-originalRelease.apk",
@@ -2868,7 +2923,7 @@
     "id": "gh_1283291297",
     "name": "Levyra Deepsound",
     "description": "Made for listening, not logging in. Levyra is an open-source music player for Android and Windows, bringing music discovery, synced lyrics, radio and beautiful artwork together. No ads, no tracking, just music ♫",
-    "icon": "https://avatars.githubusercontent.com/u/241364318?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/LUC4N3X/Levyra-deepsound/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v3.2.13",
     "latestVersion": "v3.2.13",
     "downloadUrl": "https://github.com/LUC4N3X/Levyra-deepsound/releases/download/v3.2.13/LEVYRA-3.2.13.apk",
@@ -2889,7 +2944,7 @@
     "id": "gh_66190491",
     "name": "Apkupdater",
     "description": "APKUpdater is an open source tool that simplifies the process of finding updates for your installed apps.",
-    "icon": "https://avatars.githubusercontent.com/u/21153554?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/rumboalla/apkupdater/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "0.0.604-ci",
     "latestVersion": "0.0.604-ci",
     "downloadUrl": "https://github.com/rumboalla/apkupdater/releases/download/0.0.604-ci/com.apkupdater.ci-release.apk",
@@ -2931,7 +2986,7 @@
     "id": "gh_278638069",
     "name": "Olauncher",
     "description": "Minimal AF Launcher for Android. Reduce your screen time. Daily wallpapers.",
-    "icon": "https://avatars.githubusercontent.com/u/11060605?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/tanujnotes/Olauncher/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v6.9.17",
     "latestVersion": "v6.9.17",
     "downloadUrl": "https://github.com/tanujnotes/Olauncher/releases/download/v6.9.17/Olauncher-v6.9.17.apk",
@@ -2973,7 +3028,7 @@
     "id": "gh_51870853",
     "name": "Simple Gallery",
     "description": "A premium app for managing and editing your photos, videos, GIFs without ads",
-    "icon": "https://avatars.githubusercontent.com/u/16476257?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/SimpleMobileTools/Simple-Gallery/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "6.28.1",
     "latestVersion": "6.28.1",
     "downloadUrl": "https://github.com/SimpleMobileTools/Simple-Gallery/releases/download/6.28.1/gallery-396-foss-release.apk",
@@ -3036,7 +3091,7 @@
     "id": "gh_291472317",
     "name": "Smart AutoClicker",
     "description": "An open-source auto clicker on images for Android",
-    "icon": "https://avatars.githubusercontent.com/u/8599025?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/Nain57/Smart-AutoClicker/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "4.1.2",
     "latestVersion": "4.1.2",
     "downloadUrl": "https://github.com/Nain57/Smart-AutoClicker/releases/download/4.1.2/smartautoclicker-fDroid-arm64-v8a-release.apk",
@@ -3051,7 +3106,11 @@
     "stars": 3884,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/Nain57/Smart-AutoClicker/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/Nain57/Smart-AutoClicker/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/Nain57/Smart-AutoClicker/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_669697660",
@@ -3078,7 +3137,7 @@
     "id": "gh_56722299",
     "name": "Mpv Android",
     "description": "Video player for Android based on libmpv ↦ #mpv-android @ irc.libera.chat",
-    "icon": "https://avatars.githubusercontent.com/u/18583292?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/mpv-android/mpv-android/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "2026-09-17",
     "latestVersion": "2026-09-17",
     "downloadUrl": "https://github.com/mpv-android/mpv-android/releases/download/2026-09-17/app-default-arm64-v8a-release.apk",
@@ -3093,7 +3152,11 @@
     "stars": 3800,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/mpv-android/mpv-android/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/mpv-android/mpv-android/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png",
+      "https://raw.githubusercontent.com/mpv-android/mpv-android/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg"
+    ]
   },
   {
     "id": "gh_506451823",
@@ -3141,7 +3204,7 @@
     "id": "gh_1073214662",
     "name": "Android Titanium Browser",
     "description": "Secure open-source Android browser with support for extensions",
-    "icon": "https://avatars.githubusercontent.com/u/195176069?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/jqssun/android-titanium-browser/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v159.0.8154.112",
     "latestVersion": "v159.0.8154.112",
     "downloadUrl": "https://github.com/jqssun/android-titanium-browser/releases/download/v159.0.8154.112/159.0.8154.112-1797593673-arm64-v8a.apk",
@@ -3156,7 +3219,11 @@
     "stars": 3537,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/jqssun/android-titanium-browser/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/jqssun/android-titanium-browser/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/jqssun/android-titanium-browser/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_935880908",
@@ -3204,7 +3271,7 @@
     "id": "gh_1381061871",
     "name": "CyIME",
     "description": "CyIME 输入法：Android 中文输入法（Rime），26 键/九键/双拼/五笔/手写/离线语音/字幕模式。致力于做出世界上最好的输入法 | Chinese keyboard for Android",
-    "icon": "https://avatars.githubusercontent.com/u/45289906?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/Cyletix/CyIME/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "1.16.13",
     "latestVersion": "1.16.13",
     "downloadUrl": "https://github.com/Cyletix/CyIME/releases/download/1.16.13/CyIME-1.16.13-arm64-v8a.apk",
@@ -3225,7 +3292,7 @@
     "id": "gh_644710160",
     "name": "Android",
     "description": "An advanced, open-source client for WireGuard and AmneziaWG on Android.",
-    "icon": "https://avatars.githubusercontent.com/u/207392975?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/wgtunnel/android/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "5.14.0",
     "latestVersion": "5.14.0",
     "downloadUrl": "https://github.com/wgtunnel/android/releases/download/5.14.0/wgtunnel-fdroid-v5.14.0-arm64.apk",
@@ -3267,7 +3334,7 @@
     "id": "gh_22558387",
     "name": "Voice",
     "description": "A clean user focused audiobook player for Android",
-    "icon": "https://avatars.githubusercontent.com/u/743462?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/PaulWoitaschek/Voice/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "26.12.5-5449966",
     "latestVersion": "26.12.5-5449966",
     "downloadUrl": "https://github.com/PaulWoitaschek/Voice/releases/download/26.12.5-5449966/voice-foss-release.apk",
@@ -3414,7 +3481,7 @@
     "id": "gh_23427654",
     "name": "Feeder",
     "description": "Android feed reader app",
-    "icon": "https://avatars.githubusercontent.com/u/223655?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/spacecowboy/Feeder/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "2.26.0",
     "latestVersion": "2.26.0",
     "downloadUrl": "https://github.com/spacecowboy/Feeder/releases/download/2.26.0/app-fdroid-release.apk",
@@ -3435,7 +3502,7 @@
     "id": "gh_614314251",
     "name": "ReFra",
     "description": "Media Gallery app for Android made with Jetpack Compose",
-    "icon": "https://avatars.githubusercontent.com/u/19311643?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/IacobIonut01/ReFra/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "6.0.0",
     "latestVersion": "6.0.0",
     "downloadUrl": "https://github.com/IacobIonut01/ReFra/releases/download/6.0.0/ReFra-6.0.0-600094-NoML-arm64-v8a-release.apk",
@@ -3450,7 +3517,11 @@
     "stars": 3182,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/IacobIonut01/ReFra/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/IacobIonut01/ReFra/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/IacobIonut01/ReFra/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_54820465",
@@ -3498,7 +3569,7 @@
     "id": "gh_1154162014",
     "name": "Blockads Android",
     "description": "Block ads system-wide on Android using local VPN-based DNS filtering. No root needed. No data collection.",
-    "icon": "https://avatars.githubusercontent.com/u/173918919?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/pass-with-high-score/blockads-android/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v7.2.2",
     "latestVersion": "v7.2.2",
     "downloadUrl": "https://github.com/pass-with-high-score/blockads-android/releases/download/v7.2.2/app-arm64-v8a-release.apk",
@@ -3513,7 +3584,11 @@
     "stars": 3125,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/pass-with-high-score/blockads-android/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/pass-with-high-score/blockads-android/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "https://raw.githubusercontent.com/pass-with-high-score/blockads-android/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"
+    ]
   },
   {
     "id": "gh_1269979515",
@@ -3540,7 +3615,7 @@
     "id": "gh_215154276",
     "name": "Trail Sense",
     "description": "An offline multi-tool Android app for hiking, backpacking, camping, wilderness survival, foraging, and hunting.",
-    "icon": "https://avatars.githubusercontent.com/u/5938560?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/kylecorry31/Trail-Sense/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "8.3.1",
     "latestVersion": "8.3.1",
     "downloadUrl": "https://github.com/kylecorry31/Trail-Sense/releases/download/8.3.1/Trail-Sense-8.3.1-release.apk",
@@ -3555,13 +3630,16 @@
     "stars": 3117,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/kylecorry31/Trail-Sense/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "https://raw.githubusercontent.com/kylecorry31/Trail-Sense/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png"
+    ]
   },
   {
     "id": "gh_13862999",
     "name": "Apps Android Wikipedia",
     "description": "📱The official Wikipedia app for Android!",
-    "icon": "https://avatars.githubusercontent.com/u/56668?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/wikimedia/apps-android-wikipedia/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "latest",
     "latestVersion": "latest",
     "downloadUrl": "https://github.com/wikimedia/apps-android-wikipedia/releases/download/latest/app-alpha-universal-release.apk",
@@ -3582,7 +3660,7 @@
     "id": "gh_597606113",
     "name": "Harmony Music",
     "description": "A cross platform App for streaming Music",
-    "icon": "https://avatars.githubusercontent.com/u/45705030?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/anandnet/Harmony-Music/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v1.12.2",
     "latestVersion": "v1.12.2",
     "downloadUrl": "https://github.com/anandnet/Harmony-Music/releases/download/v1.12.2/harmonymusic-1.12.2-arm64-v8a-release.apk",
@@ -3597,13 +3675,16 @@
     "stars": 3089,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/anandnet/Harmony-Music/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg",
+      "https://raw.githubusercontent.com/anandnet/Harmony-Music/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg"
+    ]
   },
   {
     "id": "gh_982647000",
     "name": "Apps2Samsung",
     "description": "One-click app installer for Samsung TVs, projectors and smart monitors (Tizen) -Jellyfin, Moonlight, and the whole community catalog.",
-    "icon": "https://avatars.githubusercontent.com/u/253723308?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/Apps2Samsung/Apps2Samsung/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v3.3.1",
     "latestVersion": "v3.3.1",
     "downloadUrl": "https://github.com/Apps2Samsung/Apps2Samsung/releases/download/v3.3.1/Apps2Samsung-v3.3.1-android.apk",
@@ -3618,7 +3699,10 @@
     "stars": 3038,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/Apps2Samsung/Apps2Samsung/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg",
+      "https://raw.githubusercontent.com/Apps2Samsung/Apps2Samsung/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg"
+    ]
   },
   {
     "id": "gh_1069265309",
@@ -3645,7 +3729,7 @@
     "id": "gh_825005239",
     "name": "FadCam",
     "description": "Open-source, ad-free Android multimedia recorder with background video recording, screen recording, live streaming, and remote camera control",
-    "icon": "https://avatars.githubusercontent.com/u/124708903?v=4&s=200",
+    "icon": "https://raw.githubusercontent.com/anonfaded/FadCam/HEAD/fastlane/metadata/android/en-US/images/icon.png",
     "version": "v3.0.1",
     "latestVersion": "v3.0.1",
     "downloadUrl": "https://github.com/anonfaded/FadCam/releases/download/v3.0.1/FadCam-v3.0.1-arm64-v8a.apk",
@@ -3660,7 +3744,10 @@
     "stars": 2991,
     "featured": false,
     "source": "GitHub",
-    "screenshots": []
+    "screenshots": [
+      "https://raw.githubusercontent.com/anonfaded/FadCam/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg",
+      "https://raw.githubusercontent.com/anonfaded/FadCam/HEAD/fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg"
+    ]
   },
   {
     "id": "gh_52749312",
