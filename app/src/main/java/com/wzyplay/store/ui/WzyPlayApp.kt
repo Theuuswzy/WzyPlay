@@ -1,6 +1,9 @@
 package com.wzyplay.store.ui
 
 import com.wzyplay.store.platform.AutoTranslator
+import com.wzyplay.store.platform.PortDataHelper
+import com.wzyplay.store.platform.SilentInstallBridge
+import com.wzyplay.store.platform.UpdateCheckWorker
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -182,6 +185,8 @@ fun WzyPlayApp(
     var showReleasesScreen by remember { mutableStateOf(false) }
     var showGuideScreen by remember { mutableStateOf(false) }
     var dockVisible by remember { mutableStateOf(true) }
+    var secondBarActive by remember { mutableStateOf(false) }
+    val dualBarEnabled = remember { prefs.isDualBarEnabled() }
     var aiOffsetX by remember { mutableStateOf(0f) }
     var aiOffsetY by remember { mutableStateOf(0f) }
     var bestGameScore by remember { mutableStateOf(prefs.getMiniGameBest()) }
@@ -197,6 +202,7 @@ fun WzyPlayApp(
     }
     LaunchedEffect(Unit) {
         WzyDownloadService.setMaxConcurrent(prefs.getMaxConcurrentDownloads())
+        UpdateCheckWorker.syncSchedule(context, prefs.isBgUpdateCheckEnabled(), wifiOnly)
     }
     val activeJobs = remember { mutableMapOf<String, Job>() }
     val downloadGate = remember { DownloadQueueGate(prefs.getMaxConcurrentDownloads()) }
@@ -1008,13 +1014,22 @@ fun WzyPlayApp(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val navItems = buildList {
-                        add(Triple(StoreTab.HOME, Icons.Filled.Android, "Apps"))
-                        if (showPcTab) add(Triple(StoreTab.PC, Icons.Filled.Computer, "PC"))
-                        if (showTvTab) add(Triple(StoreTab.TV, Icons.Filled.Tv, "TV"))
-                        if (showShizukuTab) add(Triple(StoreTab.SHIZUKU, Icons.Filled.Bolt, "Relay"))
-                        if (showMagiskTab) add(Triple(StoreTab.MAGISK, Icons.Filled.Extension, "Magisk"))
-                        add(Triple(StoreTab.ABOUT, Icons.Filled.Code, "Dev"))
+                    val navItems = if (dualBarEnabled && secondBarActive) {
+                        listOf(
+                            Triple(StoreTab.DISCOVER, Icons.Filled.Search, "Buscar"),
+                            Triple(StoreTab.UPDATES, Icons.Filled.SystemUpdate, "Meus"),
+                            Triple(StoreTab.SHIZUKU, Icons.Filled.Bolt, "Relay"),
+                            Triple(StoreTab.MAGISK, Icons.Filled.Extension, "Magisk"),
+                        )
+                    } else {
+                        buildList {
+                            add(Triple(StoreTab.HOME, Icons.Filled.Android, "Apps"))
+                            if (showPcTab) add(Triple(StoreTab.PC, Icons.Filled.Computer, "PC"))
+                            if (showTvTab) add(Triple(StoreTab.TV, Icons.Filled.Tv, "TV"))
+                            if (showShizukuTab && !dualBarEnabled) add(Triple(StoreTab.SHIZUKU, Icons.Filled.Bolt, "Relay"))
+                            if (showMagiskTab && !dualBarEnabled) add(Triple(StoreTab.MAGISK, Icons.Filled.Extension, "Magisk"))
+                            add(Triple(StoreTab.ABOUT, Icons.Filled.Code, "Dev"))
+                        }
                     }
                     navItems.forEach { (tab, icon, label) ->
                         val selected = activeTab == tab
@@ -1073,6 +1088,25 @@ fun WzyPlayApp(
                                     Text(label, color = p.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                                 }
                             }
+                        }
+                    }
+                    if (dualBarEnabled) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (secondBarActive) p.primary.copy(alpha = 0.2f) else Color.Transparent,
+                            modifier = Modifier
+                                .padding(start = 2.dp)
+                                .clickable {
+                                    WzySounds.pop()
+                                    secondBarActive = !secondBarActive
+                                },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Layers,
+                                contentDescription = "Alternar segunda barra",
+                                tint = if (secondBarActive) p.primary else p.muted,
+                                modifier = Modifier.padding((9 * barScale).dp).size((19 * barScale).dp),
+                            )
                         }
                     }
                 }
@@ -2115,26 +2149,44 @@ private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
 @Composable
 internal fun AppIconBox(app: AppEntry, size: Int) {
     val p = LocalWzyPalette.current
+    var imageFailed by remember(app.icon) { mutableStateOf(false) }
+    val gradientColors = remember(app.category, app.name) {
+        val c = app.category.lowercase()
+        when {
+            c.contains("port") || c.contains("jogo") -> listOf(Color(0xFF7C3AED), Color(0xFF2563EB))
+            c.contains("mídia") || c.contains("media") -> listOf(Color(0xFFEC4899), Color(0xFFF97316))
+            c.contains("privacidade") || c.contains("segur") -> listOf(Color(0xFF059669), Color(0xFF0D9488))
+            c.contains("dev") || c.contains("ferramenta") -> listOf(Color(0xFF0284C7), Color(0xFF4F46E5))
+            else -> listOf(Color(0xFF10B981), Color(0xFF06B6D4))
+        }
+    }
     Box(
         modifier = Modifier
             .size(size.dp)
             .clip(RoundedCornerShape((size * 0.26f).dp))
-            .background(p.surfaceHigh),
+            .background(
+                if (app.icon.startsWith("http") && !imageFailed) {
+                    Brush.linearGradient(listOf(p.surfaceHigh, p.surfaceHigh))
+                } else {
+                    Brush.linearGradient(gradientColors)
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        if (app.icon.startsWith("http")) {
+        if (app.icon.startsWith("http") && !imageFailed) {
             AsyncImage(
                 model = app.icon,
                 contentDescription = app.name,
                 contentScale = ContentScale.Crop,
+                onError = { imageFailed = true },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
             Text(
-                app.name.take(1).uppercase(),
-                color = p.primary,
+                app.name.trim().take(2).uppercase().ifBlank { "W" },
+                color = Color.White,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = (size * 0.4f).sp,
+                fontSize = (size * 0.34f).sp,
             )
         }
     }
@@ -2521,9 +2573,21 @@ private fun AppDetailScreen(
                                             timestampMs = System.currentTimeMillis(),
                                         ),
                                     )
-                                    statusText = "Concluído (${ApkInstaller.formatBytes(dl.sizeBytes)}). Abrindo instalador..."
-                                    BundleInstaller.installPackageOrBundle(context, dl.file)
-                                        .onFailure { statusText = "Erro ao abrir instalador: ${it.message}" }
+                                    val prefsLocal = LocalPrefs(context)
+                                    val silentDone = if (prefsLocal.isSilentInstallEnabled() && SilentInstallBridge.hasRootBinary() && dl.file.name.endsWith(".apk", ignoreCase = true)) {
+                                        statusText = "Instalando silenciosamente..."
+                                        SilentInstallBridge.trySilentInstallApk(dl.file).onSuccess { msg ->
+                                            statusText = msg
+                                            WzySounds.success()
+                                        }.isSuccess
+                                    } else {
+                                        false
+                                    }
+                                    if (!silentDone) {
+                                        statusText = "Concluído (${ApkInstaller.formatBytes(dl.sizeBytes)}). Abrindo instalador..."
+                                        BundleInstaller.installPackageOrBundle(context, dl.file)
+                                            .onFailure { statusText = "Erro ao abrir instalador: ${it.message}" }
+                                    }
                                 }.onFailure { err ->
                                     WzyDownloadNotifier.dismiss(context, app.id.ifBlank { app.name })
                                     statusText = err.message ?: "Falha no download."
@@ -2671,6 +2735,59 @@ private fun AppDetailScreen(
                                     .background(p.surfaceHigh)
                                     .clickable { fullscreenIndex = idx },
                             )
+                        }
+                    }
+                }
+            }
+
+            if (PortDataHelper.isPortOrGame(app.category, app.name)) {
+                item {
+                    var packStatus by remember(app.id) { mutableStateOf<String?>(null) }
+                    var importingPack by remember(app.id) { mutableStateOf(false) }
+                    val dataPicker = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.OpenDocument(),
+                    ) { uri ->
+                        if (uri != null) {
+                            scope.launch {
+                                importingPack = true
+                                packStatus = "Extraindo pacote de dados..."
+                                PortDataHelper.importDataPack(context, uri, app.name, app.packageName)
+                                    .onSuccess { res ->
+                                        WzySounds.success()
+                                        packStatus = "Pronto! ${res.filesExtracted} arquivo(s) (${ApkInstaller.formatBytes(res.bytesWritten)}) extraídos em:\n${res.destinationPath}"
+                                    }
+                                    .onFailure { err ->
+                                        packStatus = "Falha ao importar: ${err.message}"
+                                    }
+                                importingPack = false
+                            }
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = p.heroStart,
+                        border = BorderStroke(1.dp, p.primary.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Filled.SportsEsports, null, tint = p.primary, modifier = Modifier.size(20.dp))
+                                Text("Assistente de Dados / OBB", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            }
+                            Text(PortDataHelper.getDataHint(app.name, app.packageName), color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
+                            FilledTonalButton(
+                                enabled = !importingPack,
+                                onClick = {
+                                    WzySounds.tap()
+                                    runCatching { dataPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Icon(Icons.Filled.FolderZip, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (importingPack) "Extraindo..." else "Selecionar pacote .zip / .obb", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            }
+                            packStatus?.let { Text(it, color = p.primary, fontSize = 12.sp, lineHeight = 17.sp) }
                         }
                     }
                 }

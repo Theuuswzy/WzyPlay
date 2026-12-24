@@ -21,8 +21,8 @@ android {
         applicationId = "com.wzyplay.store"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.5.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -79,6 +79,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.5.0")
     implementation("com.unity3d.ads:unity-ads:4.21.0")
     implementation("androidx.fragment:fragment:1.8.9")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 }
 
 kotlin {

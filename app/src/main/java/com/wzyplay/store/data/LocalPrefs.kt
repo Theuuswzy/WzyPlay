@@ -241,6 +241,15 @@ class LocalPrefs(context: Context) {
     fun isTabEnabled(key: String, default: Boolean = false): Boolean = prefs.getBoolean("tab_$key", default)
     fun setTabEnabled(key: String, v: Boolean) { prefs.edit().putBoolean("tab_$key", v).apply() }
 
+    fun isBgUpdateCheckEnabled(): Boolean = prefs.getBoolean(KEY_BG_UPDATES, true)
+    fun setBgUpdateCheckEnabled(v: Boolean) { prefs.edit().putBoolean(KEY_BG_UPDATES, v).apply() }
+
+    fun isSilentInstallEnabled(): Boolean = prefs.getBoolean(KEY_SILENT_INSTALL, false)
+    fun setSilentInstallEnabled(v: Boolean) { prefs.edit().putBoolean(KEY_SILENT_INSTALL, v).apply() }
+
+    fun isDualBarEnabled(): Boolean = prefs.getBoolean(KEY_DUAL_BAR, true)
+    fun setDualBarEnabled(v: Boolean) { prefs.edit().putBoolean(KEY_DUAL_BAR, v).apply() }
+
     fun getHistory(): List<DownloadRecord> {
         val raw = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
         return runCatching { json.decodeFromString<List<DownloadRecord>>(raw) }
@@ -292,6 +301,9 @@ class LocalPrefs(context: Context) {
         const val KEY_IGNORED_UPDATES = "ignored_updates"
         const val KEY_QUICK_SHORTCUTS = "quick_shortcuts"
         const val KEY_CUSTOM_PACKS = "custom_packs"
+        const val KEY_BG_UPDATES = "bg_update_check"
+        const val KEY_SILENT_INSTALL = "silent_install_mode"
+        const val KEY_DUAL_BAR = "dual_bar_enabled"
         val DEFAULT_SHORTCUTS = listOf("theme", "autoupdate", "wifi", "materialyou", "compact", "sounds")
     }
 }

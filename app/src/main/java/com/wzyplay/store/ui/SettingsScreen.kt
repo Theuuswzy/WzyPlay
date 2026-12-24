@@ -1,5 +1,8 @@
 package com.wzyplay.store.ui
 
+import com.wzyplay.store.platform.SilentInstallBridge
+import com.wzyplay.store.platform.UpdateCheckWorker
+
 import android.content.Intent
 import android.os.Environment
 import android.os.StatFs
@@ -549,9 +552,40 @@ fun BentoSettingsScreen(
             item {
                 val prefsLocal = remember { LocalPrefs(context) }
                 var includePre by remember { mutableStateOf(prefsLocal.isIncludePrereleases()) }
+                var bgCheck by remember { mutableStateOf(prefsLocal.isBgUpdateCheckEnabled()) }
+                var silentInstall by remember { mutableStateOf(prefsLocal.isSilentInstallEnabled()) }
+                var dualBar by remember { mutableStateOf(prefsLocal.isDualBarEnabled()) }
+                val detectedMode = remember { SilentInstallBridge.detectMode(context) }
                 var glDraft by remember { mutableStateOf(prefsLocal.getGitlabToken()) }
                 var cbDraft by remember { mutableStateOf(prefsLocal.getCodebergToken()) }
                 var multiSaved by remember { mutableStateOf(false) }
+                SettingsGroupCard("Automação, Shizuku/Root e Barra Dupla") {
+                    ExtraTabToggleRow(
+                        "Checar atualizações em segundo plano",
+                        "Usa WorkManager (a cada 12h) para avisar novas versões",
+                        bgCheck,
+                    ) {
+                        bgCheck = !bgCheck
+                        prefsLocal.setBgUpdateCheckEnabled(bgCheck)
+                        UpdateCheckWorker.syncSchedule(context, bgCheck, wifiOnly)
+                    }
+                    ExtraTabToggleRow(
+                        "Instalação silenciosa (${detectedMode.label})",
+                        "Usa Root/Shizuku quando disponível (fallback automático para instalador padrão)",
+                        silentInstall,
+                    ) {
+                        silentInstall = !silentInstall
+                        prefsLocal.setSilentInstallEnabled(silentInstall)
+                    }
+                    ExtraTabToggleRow(
+                        "Segunda barra na pílula (Barra dupla)",
+                        "Adiciona botão de camadas na barra inferior para alternar Barra 1 / Barra 2",
+                        dualBar,
+                    ) {
+                        dualBar = !dualBar
+                        prefsLocal.setDualBarEnabled(dualBar)
+                    }
+                }
                 SettingsGroupCard("Pré-lançamentos e Tokens (GitLab / Codeberg)") {
                     ExtraTabToggleRow(
                         "Incluir pré-lançamentos (Beta/Alpha)",
