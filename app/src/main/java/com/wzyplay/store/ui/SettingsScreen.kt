@@ -102,6 +102,8 @@ fun BentoSettingsScreen(
     onOpenExtras: () -> Unit,
     onOpenReleases: () -> Unit,
     onOpenOnboarding: () -> Unit,
+    onOpenTracker: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     onChangeMaxConcurrent: (Int) -> Unit,
     onPickLocalApk: () -> Unit,
     onOpenDownloadsSheet: () -> Unit,
@@ -517,22 +519,32 @@ fun BentoSettingsScreen(
     }
 
     SettingsSubPage.MAIN -> {
-    // MAIN CLEAN BENTO HUB
+    // ASYMMETRIC COLORFUL BENTO HUB
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Configurações", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                Text("WzyPlay v${BuildConfig.VERSION_NAME} • $totalAppsCount apps • ${WzyConfig.DEVELOPER}", color = p.muted, fontSize = 12.sp)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onBack != null) {
+                    IconButton(onClick = { WzySounds.tap(); onBack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = p.text)
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Configurações", color = p.text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("WzyPlay v${BuildConfig.VERSION_NAME} • $totalAppsCount apps • ${WzyConfig.DEVELOPER}", color = p.muted, fontSize = 12.sp)
+                }
+                IconButton(onClick = { WzySounds.tap(); onOpenReleases() }) {
+                    Icon(Icons.Filled.Campaign, contentDescription = "Novidades", tint = p.text)
+                }
             }
         }
 
         // 2x3 Quick Shortcuts
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Atalhos rápidos", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Atalhos rápidos", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     QuickTile("Tema", themeMode.label, Icons.Filled.DarkMode, themeMode != ThemeMode.LIGHT, Modifier.weight(1f)) {
                         WzySounds.tap()
@@ -545,7 +557,7 @@ fun BentoSettingsScreen(
                         }
                         onChangeTheme(next)
                     }
-                    QuickTile("Auto-update", if (autoCheckEnabled) "Ligado" else "Desligado", Icons.Filled.Autorenew, autoCheckEnabled, Modifier.weight(1f)) {
+                    QuickTile("Atualização", if (autoCheckEnabled) "Ligado" else "Desligado", Icons.Filled.Autorenew, autoCheckEnabled, Modifier.weight(1f)) {
                         WzySounds.tap()
                         autoCheckEnabled = !autoCheckEnabled
                         UpdateScheduler.setEnabled(context, autoCheckEnabled)
@@ -560,76 +572,177 @@ fun BentoSettingsScreen(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    QuickTile("Desempenho", if (performanceMode) "Ligado" else "Desligado", Icons.Filled.Speed, performanceMode, Modifier.weight(1f)) {
+                        WzySounds.tap(); onTogglePerformanceMode()
+                    }
                     QuickTile("Sons", if (soundsOn) "Ligado" else "Desligado", Icons.Filled.VolumeUp, soundsOn, Modifier.weight(1f)) {
                         soundsOn = !soundsOn
                         WzySounds.setEnabled(context, soundsOn)
                         if (soundsOn) WzySounds.pop()
                     }
-                    QuickTile("Layout", if (modernLayout) "Moderno" else "Clássico", Icons.Filled.Dashboard, modernLayout, Modifier.weight(1f)) {
-                        WzySounds.tap(); onToggleLayout()
+                }
+            }
+        }
+
+        // Todo o resto — Colorful Asymmetric Bento Grid
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(top = 4.dp)) {
+                Text("Todo o resto", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Toque em qualquer card para configurar", color = p.muted, fontSize = 12.sp)
+            }
+        }
+
+        // Wide Downloads Card (Navy Blue)
+        item {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = Color(0xFF1A3A68),
+                modifier = Modifier.fillMaxWidth().clickable { WzySounds.tap(); onOpenDownloadsSheet() },
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 24.dp, y = 24.dp)
+                            .size(130.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f)),
+                    )
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Surface(color = Color.White.copy(alpha = 0.14f), shape = CircleShape) {
+                                Icon(Icons.Filled.Download, null, tint = Color.White, modifier = Modifier.padding(10.dp).size(22.dp))
+                            }
+                            Surface(color = Color.White.copy(alpha = 0.85f), shape = CircleShape) {
+                                Text(
+                                    (activeDownloadsCount + updatesCount).toString(),
+                                    color = Color(0xFF102442),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        Text("Downloads", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                        Text("Fila, instalações e atualizações pendentes", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+                        Text("$activeDownloadsCount ativos • $downloadsCount prontos • $updatesCount atualizações", color = Color.White.copy(alpha = 0.92f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
 
-        // Clean Bento Grid Cards
+        // Asymmetric Row: Tall Purple "Visual e estilo" on left + Stacked "Rede" & "Armazenamento" on right
         item {
-            Text("Tudo organizado", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
-
-        item {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = p.heroStart,
-                border = BorderStroke(1.dp, p.primary.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth().clickable { WzySounds.tap(); onOpenDownloadsSheet() },
-            ) {
-                Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Surface(color = p.primary.copy(alpha = 0.18f), shape = CircleShape) {
-                        Icon(Icons.Filled.Download, null, tint = p.primary, modifier = Modifier.padding(12.dp).size(24.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Downloads", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                        Text("$activeDownloadsCount ativos • $downloadsCount prontos • $updatesCount atualizações", color = p.muted, fontSize = 12.sp)
-                    }
-                    if (updatesCount > 0) {
-                        Surface(color = p.primary, shape = CircleShape) {
-                            Text(updatesCount.toString(), color = p.onPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(236.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = Color(0xFF4D1A78),
+                    modifier = Modifier.weight(1f).fillMaxHeight().clickable { WzySounds.tap(); subPage = SettingsSubPage.VISUAL },
+                ) {
+                    Column(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                        Surface(color = Color.White.copy(alpha = 0.14f), shape = CircleShape) {
+                            Icon(Icons.Filled.Palette, null, tint = Color.White, modifier = Modifier.padding(10.dp).size(22.dp))
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Visual e estilo", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                            Text("Tema, cores, ícone e barra", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                                Box(Modifier.size(22.dp).clip(CircleShape).background(p.primary))
+                                Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xFF93C5FD)))
+                                Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xFFFDE68A)))
+                            }
+                            Text("${accentPreset.label} • ${themeMode.label}", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
+
+                Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ColorfulBentoTile(
+                        title = "Rede",
+                        subtitle = if (wifiOnly) "Somente Wi-Fi" else "Wi-Fi e dados",
+                        icon = Icons.Filled.Wifi,
+                        bgColor = Color(0xFF185364),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    ) { WzySounds.tap(); subPage = SettingsSubPage.SECURITY }
+
+                    ColorfulBentoTile(
+                        title = "Armazenamento",
+                        subtitle = ApkInstaller.formatBytes(sweepBytes),
+                        icon = Icons.Filled.CleaningServices,
+                        bgColor = Color(0xFF754319),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    ) { WzySounds.tap(); onOpenSweep() }
+                }
             }
         }
 
-        // 2x2 Bento Navigation Grid
+        // Row: Rastreador (Teal) + Sons & IA (Magenta)
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                BentoCategoryCard("Visual e estilo", "Temas, ícones e barra", Icons.Filled.Palette, Modifier.weight(1f)) {
-                    WzySounds.tap(); subPage = SettingsSubPage.VISUAL
-                }
-                BentoCategoryCard("Abas & IA", "PC, TV, Relay, Magisk", Icons.Filled.AutoAwesome, Modifier.weight(1f)) {
-                    WzySounds.tap(); subPage = SettingsSubPage.NAV_AI
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(126.dp)) {
+                ColorfulBentoTile(
+                    title = "Rastreador",
+                    subtitle = "$installedCount instalados",
+                    icon = Icons.Filled.Radar,
+                    bgColor = Color(0xFF145D61),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ) { WzySounds.tap(); onOpenTracker() }
+
+                ColorfulBentoTile(
+                    title = "Sons & IA",
+                    subtitle = if (aiStarEnabled) "IA e sons ativos" else "Personalizar",
+                    icon = Icons.Filled.MusicNote,
+                    bgColor = Color(0xFF661D6E),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ) { WzySounds.tap(); subPage = SettingsSubPage.NAV_AI }
+            }
+        }
+
+        // Wide Forest Green Card: WzyPlay Segurança (Guardian, VirusTotal e instalador)
+        item {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = Color(0xFF1E6334),
+                modifier = Modifier.fillMaxWidth().clickable { WzySounds.tap(); subPage = SettingsSubPage.SECURITY },
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .offset(x = 22.dp)
+                            .size(110.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f)),
+                    )
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(color = Color.White.copy(alpha = 0.14f), shape = CircleShape) {
+                            Icon(Icons.Filled.Shield, null, tint = Color.White, modifier = Modifier.padding(10.dp).size(22.dp))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text("WzyPlay Segurança", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                        Text("Guardian, VirusTotal, APK local e instalador", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                    }
                 }
             }
         }
+
+        // Row: Wrapped (Burgundy) + Comunidade (Deep Teal)
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                BentoCategoryCard("Segurança", "Guardian, APK, Shizuku", Icons.Filled.Shield, Modifier.weight(1f)) {
-                    WzySounds.tap(); subPage = SettingsSubPage.SECURITY
-                }
-                BentoCategoryCard("Sobre", "FAQ, novidades, links", Icons.Filled.Info, Modifier.weight(1f)) {
-                    WzySounds.tap(); onOpenAbout()
-                }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                BentoCategoryCard("Wrapped", "Sua retrospectiva", Icons.Filled.BarChart, Modifier.weight(1f)) {
-                    WzySounds.tap(); onOpenWrapped()
-                }
-                BentoCategoryCard("Comunidade", "Mini-game & links", Icons.Filled.SportsEsports, Modifier.weight(1f)) {
-                    WzySounds.tap(); onOpenExtras()
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(126.dp)) {
+                ColorfulBentoTile(
+                    title = "Wrapped",
+                    subtitle = "Sua retrospectiva",
+                    icon = Icons.Filled.BarChart,
+                    bgColor = Color(0xFF6D1D46),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ) { WzySounds.tap(); onOpenWrapped() }
+
+                ColorfulBentoTile(
+                    title = "Comunidade",
+                    subtitle = "Mini-game e links",
+                    icon = Icons.Filled.SportsEsports,
+                    bgColor = Color(0xFF175D59),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ) { WzySounds.tap(); onOpenExtras() }
             }
         }
 
@@ -834,6 +947,45 @@ private fun QuickTile(title: String, subtitle: String, icon: ImageVector, active
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, color = if (active) p.onPrimary else p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, color = if (active) p.onPrimary.copy(alpha = 0.8f) else p.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorfulBentoTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    bgColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = bgColor,
+        modifier = modifier.clickable(onClick = onClick),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 18.dp, y = 18.dp)
+                    .size(78.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f)),
+            )
+            Column(
+                modifier = Modifier.fillMaxSize().padding(15.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Surface(color = Color.White.copy(alpha = 0.14f), shape = CircleShape) {
+                    Icon(icon, null, tint = Color.White, modifier = Modifier.padding(8.dp).size(18.dp))
+                }
+                Column {
+                    Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

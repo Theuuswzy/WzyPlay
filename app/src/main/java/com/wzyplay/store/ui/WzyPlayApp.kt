@@ -85,6 +85,7 @@ private enum class StoreTab(val label: String) {
     HOME("Apps"),
     PC("PC"),
     TV("TV"),
+    ABOUT("Sobre"),
     SHIZUKU("Relay"),
     MAGISK("Magisk"),
     DISCOVER("Buscar"),
@@ -143,8 +144,8 @@ fun WzyPlayApp(
     var pillBarStyle by remember { mutableStateOf(prefs.isPillBar()) }
     var barScale by remember { mutableStateOf(prefs.getBarScale()) }
     var aiStarEnabled by remember { mutableStateOf(prefs.isAiStarEnabled()) }
-    var showPcTab by remember { mutableStateOf(prefs.isTabEnabled("pc", false)) }
-    var showTvTab by remember { mutableStateOf(prefs.isTabEnabled("tv", false)) }
+    var showPcTab by remember { mutableStateOf(prefs.isTabEnabled("pc", true)) }
+    var showTvTab by remember { mutableStateOf(prefs.isTabEnabled("tv", true)) }
     var showShizukuTab by remember { mutableStateOf(prefs.isTabEnabled("shizuku", false)) }
     var showMagiskTab by remember { mutableStateOf(prefs.isTabEnabled("magisk", false)) }
     var showOnboarding by remember { mutableStateOf(!prefs.isOnboardingDone()) }
@@ -503,6 +504,14 @@ fun WzyPlayApp(
             apps.filter { it.platform.equals("TV", ignoreCase = true) }.ifEmpty { ExtraCatalogs.tvApps }
         }
 
+        val outdatedList = remember(apps, installed, latestVersions) {
+            apps.filter { app ->
+                val inst = installed[app.packageName] ?: return@filter false
+                val available = latestVersions[app.id.ifBlank { app.packageName }] ?: app.displayVersion
+                isNewerVersion(inst.versionName, available)
+            }
+        }
+
         AnimatedContent(
             targetState = activeTab,
             transitionSpec = {
@@ -526,6 +535,9 @@ fun WzyPlayApp(
                 installed = installed,
                 activeDownloads = combinedDownloads,
                 updatesCount = updatesCount,
+                firstUpdateApp = outdatedList.firstOrNull(),
+                searchHint = "Buscar aplicativos...",
+                showOsFilters = false,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
                 performanceMode = performanceMode,
@@ -533,6 +545,10 @@ fun WzyPlayApp(
                 onInstallStoreUpdate = { triggerStoreUpdate(it) },
                 onOpenSearch = { activeTab = StoreTab.DISCOVER },
                 onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onUpdateAll = { outdatedList.forEach { startQuickDownload(it) } },
+                onOpenGuardian = { showGuardianScreen = true },
+                onOpenReleases = { showReleasesScreen = true },
+                onOpenWrapped = { showWrappedScreen = true },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = {
@@ -556,8 +572,10 @@ fun WzyPlayApp(
                 indexError = null,
                 favorites = favorites,
                 installed = installed,
-                activeDownloads = activeDownloads,
-                updatesCount = 0,
+                activeDownloads = combinedDownloads,
+                updatesCount = updatesCount,
+                searchHint = "Buscar PC",
+                showOsFilters = true,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
                 performanceMode = performanceMode,
@@ -565,6 +583,9 @@ fun WzyPlayApp(
                 onInstallStoreUpdate = {},
                 onOpenSearch = { activeTab = StoreTab.DISCOVER },
                 onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenGuardian = { showGuardianScreen = true },
+                onOpenReleases = { showReleasesScreen = true },
+                onOpenWrapped = { showWrappedScreen = true },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
@@ -586,8 +607,10 @@ fun WzyPlayApp(
                 indexError = null,
                 favorites = favorites,
                 installed = installed,
-                activeDownloads = activeDownloads,
-                updatesCount = 0,
+                activeDownloads = combinedDownloads,
+                updatesCount = updatesCount,
+                searchHint = "Buscar TV",
+                showOsFilters = false,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
                 performanceMode = performanceMode,
@@ -595,6 +618,9 @@ fun WzyPlayApp(
                 onInstallStoreUpdate = {},
                 onOpenSearch = { activeTab = StoreTab.DISCOVER },
                 onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenGuardian = { showGuardianScreen = true },
+                onOpenReleases = { showReleasesScreen = true },
+                onOpenWrapped = { showWrappedScreen = true },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
@@ -603,6 +629,26 @@ fun WzyPlayApp(
                 onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = {},
+            )
+            StoreTab.ABOUT -> AboutWzyScreen(
+                adsWatched = adsWatched,
+                showBackButton = false,
+                onSupportAd = { onStatus ->
+                    UnitySupport.showOptionalSupportAd(context, activity) { msg ->
+                        if (msg.contains("Obrigado por apoiar", ignoreCase = true)) {
+                            adsWatched = prefs.incrementAdsWatched()
+                        }
+                        onStatus(msg)
+                    }
+                },
+                onOpenReleases = { showReleasesScreen = true },
+                onOpenGuardian = { showGuardianScreen = true },
+                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenWrapped = { showWrappedScreen = true },
+                onOpenUrl = { url ->
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                },
+                onBack = { activeTab = StoreTab.HOME },
             )
             StoreTab.SHIZUKU -> ExpressiveHomeScreen(
                 apps = ExtraCatalogs.shizukuApps,
@@ -782,6 +828,8 @@ fun WzyPlayApp(
                 onOpenExtras = { showExtrasScreen = true },
                 onOpenReleases = { showReleasesScreen = true },
                 onOpenOnboarding = { showOnboarding = true },
+                onOpenTracker = { activeTab = StoreTab.UPDATES },
+                onBack = { activeTab = StoreTab.HOME },
                 onChangeMaxConcurrent = { limit ->
                     downloadGate.maxConcurrent = limit
                     WzyDownloadService.setMaxConcurrent(limit)
@@ -850,14 +898,12 @@ fun WzyPlayApp(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val navItems = buildList {
-                        add(Triple(StoreTab.HOME, Icons.Filled.Home, "Apps"))
+                        add(Triple(StoreTab.HOME, Icons.Filled.Android, "Apps"))
                         if (showPcTab) add(Triple(StoreTab.PC, Icons.Filled.Computer, "PC"))
                         if (showTvTab) add(Triple(StoreTab.TV, Icons.Filled.Tv, "TV"))
                         if (showShizukuTab) add(Triple(StoreTab.SHIZUKU, Icons.Filled.Bolt, "Relay"))
                         if (showMagiskTab) add(Triple(StoreTab.MAGISK, Icons.Filled.Extension, "Magisk"))
-                        add(Triple(StoreTab.DISCOVER, Icons.Filled.Explore, "Buscar"))
-                        add(Triple(StoreTab.UPDATES, Icons.Filled.Apps, "Meus"))
-                        add(Triple(StoreTab.CONFIG, Icons.Filled.Settings, "Config"))
+                        add(Triple(StoreTab.ABOUT, Icons.Filled.Code, "Dev"))
                     }
                     navItems.forEach { (tab, icon, label) ->
                         val selected = activeTab == tab
@@ -953,6 +999,7 @@ fun WzyPlayApp(
         ) {
             AboutWzyScreen(
                 adsWatched = adsWatched,
+                showBackButton = true,
                 onSupportAd = { onStatus ->
                     UnitySupport.showOptionalSupportAd(context, activity) { msg ->
                         if (msg.contains("Obrigado por apoiar", ignoreCase = true)) {
@@ -961,6 +1008,13 @@ fun WzyPlayApp(
                         onStatus(msg)
                     }
                 },
+                onOpenReleases = { showReleasesScreen = true },
+                onOpenGuardian = { showGuardianScreen = true },
+                onOpenSettings = {
+                    showAboutScreen = false
+                    activeTab = StoreTab.CONFIG
+                },
+                onOpenWrapped = { showWrappedScreen = true },
                 onOpenUrl = { url ->
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 },

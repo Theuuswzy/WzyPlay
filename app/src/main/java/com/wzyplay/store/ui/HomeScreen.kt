@@ -73,12 +73,21 @@ enum class SortOption(val label: String) {
     NAME("Nome (A-Z)"),
 }
 
-private val PastelCardColorsDark = listOf(
-    Color(0xFF1A2938),
-    Color(0xFF282035),
-    Color(0xFF1A3129),
-    Color(0xFF33261E),
-    Color(0xFF2A1F2D),
+private val RichCardColorsDark = listOf(
+    Color(0xFF2B3048),
+    Color(0xFF285E1E),
+    Color(0xFF6B1D1B),
+    Color(0xFF1A575B),
+    Color(0xFF3E2457),
+    Color(0xFF5D4B1B),
+)
+
+private val HeroBannerColorsDark = listOf(
+    Color(0xFF265C43),
+    Color(0xFF1B3F72),
+    Color(0xFF61521C),
+    Color(0xFF472566),
+    Color(0xFF1A5663),
 )
 
 private val PastelCardColorsLight = listOf(
@@ -104,6 +113,9 @@ fun ExpressiveHomeScreen(
     installed: Map<String, InstalledAppInfo>,
     activeDownloads: List<ActiveDownload>,
     updatesCount: Int,
+    firstUpdateApp: AppEntry? = null,
+    searchHint: String = "Buscar aplicativos...",
+    showOsFilters: Boolean = false,
     compactMode: Boolean,
     modernLayout: Boolean,
     performanceMode: Boolean,
@@ -111,6 +123,10 @@ fun ExpressiveHomeScreen(
     onInstallStoreUpdate: (ResolvedApk) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenUpdates: () -> Unit,
+    onUpdateAll: () -> Unit = {},
+    onOpenGuardian: () -> Unit = {},
+    onOpenReleases: () -> Unit = {},
+    onOpenWrapped: () -> Unit = {},
     onOpenDownloadsSheet: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSubmitApp: () -> Unit,
@@ -122,22 +138,34 @@ fun ExpressiveHomeScreen(
 ) {
     val p = LocalWzyPalette.current
     var selectedCategory by remember { mutableStateOf("Início") }
+    var selectedOs by remember { mutableStateOf("Todos os sistemas") }
     var onlyFavorites by remember { mutableStateOf(false) }
     var onlyInstalled by remember { mutableStateOf(false) }
     var sortOption by remember { mutableStateOf(SortOption.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var visibleLimit by remember(selectedCategory, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
+    var visibleLimit by remember(selectedCategory, selectedOs, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
 
     val categories = remember(apps) {
         listOf("Início") + apps.map { it.category.ifBlank { "Utilitários" } }.distinct().sorted()
     }
 
-    val sortedApps = remember(apps, selectedCategory, onlyFavorites, onlyInstalled, sortOption, favorites, installed) {
+    val sortedApps = remember(apps, selectedCategory, selectedOs, onlyFavorites, onlyInstalled, sortOption, favorites, installed) {
         val base = apps.filter { app ->
             val matchCat = selectedCategory == "Início" || app.category.equals(selectedCategory, ignoreCase = true)
             val matchFav = !onlyFavorites || favorites.contains(app.id.ifBlank { app.name })
             val matchInst = !onlyInstalled || installed.containsKey(app.packageName)
-            matchCat && matchFav && matchInst
+            val matchOs = if (!showOsFilters || selectedOs == "Todos os sistemas") {
+                true
+            } else {
+                val hay = "${app.downloadUrl} ${app.name} ${app.description} ${app.platform}".lowercase()
+                when (selectedOs) {
+                    "Windows" -> hay.contains(".exe") || hay.contains(".msi") || hay.contains("win")
+                    "macOS" -> hay.contains(".dmg") || hay.contains("mac") || hay.contains("darwin")
+                    "Linux" -> hay.contains(".appimage") || hay.contains(".deb") || hay.contains("linux")
+                    else -> true
+                }
+            }
+            matchCat && matchFav && matchInst && matchOs
         }
         when (sortOption) {
             SortOption.RECENT -> base
@@ -148,7 +176,8 @@ fun ExpressiveHomeScreen(
 
     val featured = remember(apps) { apps.filter { it.featured }.ifEmpty { apps.take(5) }.take(5) }
     val recommended = remember(apps) { apps.take(14) }
-    val pastelTints = if (isLightTheme) PastelCardColorsLight else PastelCardColorsDark
+    val cardTints = if (isLightTheme) PastelCardColorsLight else RichCardColorsDark
+    val heroTints = if (isLightTheme) PastelCardColorsLight else HeroBannerColorsDark
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val showScrollTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
@@ -162,41 +191,94 @@ fun ExpressiveHomeScreen(
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. Pill Search Bar Header (matches reference top bar)
+        // 1. Expressive Top Bar (Pill Search + Guardian Shield + Megaphone + Settings Badge + Profile)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = p.surface,
                     border = BorderStroke(1.dp, p.border),
-                    modifier = Modifier.weight(1f).height(48.dp).clickable(onClick = onOpenSearch),
+                    modifier = Modifier.weight(1f).height(46.dp).clickable {
+                        WzySounds.tap()
+                        onOpenSearch()
+                    },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp),
+                        modifier = Modifier.padding(start = 8.dp, end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         Surface(color = p.primary, shape = CircleShape) {
-                            Icon(Icons.Filled.PlayArrow, null, tint = p.onPrimary, modifier = Modifier.padding(5.dp).size(16.dp))
+                            Icon(Icons.Filled.PlayArrow, null, tint = p.onPrimary, modifier = Modifier.padding(6.dp).size(16.dp))
                         }
-                        Text("Buscar aplicativos...", color = p.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        Icon(Icons.Filled.Search, null, tint = p.muted, modifier = Modifier.size(18.dp))
+                        Text(
+                            searchHint,
+                            color = p.muted,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            Icons.Filled.GppGood,
+                            contentDescription = "Guardian",
+                            tint = Color(0xFFFF6B8B),
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clickable {
+                                    WzySounds.tap()
+                                    onOpenGuardian()
+                                },
+                        )
                     }
                 }
 
-                IconButton(onClick = onOpenDownloadsSheet) {
-                    BadgedBox(badge = { if (updatesCount > 0) Badge { Text(updatesCount.toString()) } }) {
-                        Icon(Icons.Filled.Download, contentDescription = "Downloads", tint = p.text)
+                IconButton(
+                    onClick = {
+                        WzySounds.tap()
+                        onOpenReleases()
+                    },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(Icons.Filled.Campaign, contentDescription = "Novidades", tint = p.text, modifier = Modifier.size(22.dp))
+                }
+
+                IconButton(
+                    onClick = {
+                        WzySounds.tap()
+                        onOpenSettings()
+                    },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    BadgedBox(badge = {
+                        if (updatesCount > 0 || storeUpdate != null) {
+                            Badge(containerColor = p.primary, contentColor = p.onPrimary) {
+                                Text((updatesCount + if (storeUpdate != null) 1 else 0).toString())
+                            }
+                        }
+                    }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Configurações", tint = p.text, modifier = Modifier.size(22.dp))
                     }
                 }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Configurações", tint = p.text)
+
+                Surface(
+                    shape = CircleShape,
+                    color = p.surfaceHigh,
+                    border = BorderStroke(1.dp, p.border),
+                    modifier = Modifier.size(36.dp).clickable {
+                        WzySounds.tap()
+                        onOpenWrapped()
+                    },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("W", color = p.primary, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                    }
                 }
             }
         }
@@ -309,6 +391,38 @@ fun ExpressiveHomeScreen(
             }
         }
 
+        // 2b. PC OS Filter Pills (Todos os sistemas / Windows / macOS / Linux)
+        if (showOsFilters) {
+            item {
+                val osOptions = listOf("Todos os sistemas", "Windows", "macOS", "Linux")
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(osOptions) { os ->
+                        val active = selectedOs == os
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (active) p.primary else p.surface,
+                            border = BorderStroke(1.dp, if (active) p.primary else p.border),
+                            modifier = Modifier.clickable {
+                                WzySounds.tap()
+                                selectedOs = os
+                            },
+                        ) {
+                            Text(
+                                os,
+                                color = if (active) p.onPrimary else p.text,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 3. App Count + "+ Enviar app"
         item {
             Row(
@@ -384,14 +498,15 @@ fun ExpressiveHomeScreen(
                             pageSpacing = 12.dp,
                         ) { page ->
                             val app = featured[page]
+                            val heroColor = heroTints[page % heroTints.size]
                             val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
                             val scale = 1f - (pageOffset * 0.04f)
                             Surface(
-                                shape = RoundedCornerShape(26.dp),
-                                border = BorderStroke(1.dp, p.border),
+                                shape = RoundedCornerShape(28.dp),
+                                color = heroColor,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(168.dp)
+                                    .height(178.dp)
                                     .graphicsLayer {
                                         scaleX = scale
                                         scaleY = scale
@@ -399,22 +514,57 @@ fun ExpressiveHomeScreen(
                                     }
                                     .clickable { onOpenApp(app) },
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Brush.linearGradient(listOf(p.heroStart, p.surface)))
-                                        .padding(20.dp),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.75f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Text(app.category.uppercase(), color = p.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        Text(app.name, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(app.description, color = p.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    // Soft organic accent shape on the right
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .offset(x = 26.dp, y = 24.dp)
+                                            .size(160.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.08f)),
+                                    )
+                                    // Top-left app icon
+                                    Box(modifier = Modifier.align(Alignment.TopStart).padding(18.dp)) {
+                                        HomeAppIcon(app = app, size = 46)
                                     }
-                                    Box(modifier = Modifier.align(Alignment.TopEnd)) {
-                                        HomeAppIcon(app = app, size = 56)
+                                    // Tilted visual preview on right
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .padding(end = 18.dp, top = 12.dp)
+                                            .graphicsLayer { rotationZ = -6f },
+                                    ) {
+                                        if (app.screenshots.isNotEmpty()) {
+                                            AsyncImage(
+                                                model = app.screenshots.first(),
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .width(118.dp)
+                                                    .height(126.dp)
+                                                    .clip(RoundedCornerShape(18.dp)),
+                                            )
+                                        } else {
+                                            HomeAppIcon(app = app, size = 92)
+                                        }
+                                    }
+                                    // Bottom-left title + category/author
+                                    Column(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .fillMaxWidth(0.58f)
+                                            .padding(18.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Text(app.name, color = if (isLightTheme) p.text else Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            "${app.category} • ${app.author.ifBlank { app.source }}",
+                                            color = if (isLightTheme) p.muted else Color.White.copy(alpha = 0.78f),
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                             }
@@ -443,43 +593,65 @@ fun ExpressiveHomeScreen(
                 }
             }
 
-            // 5. Updates Strip ("X atualizações • Atualizar")
+            // 5. Updates Strip ("1 atualização • Nome • Atualizar tudo")
             if (updatesCount > 0) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(24.dp),
                         color = p.surface,
-                        border = BorderStroke(1.dp, p.primary.copy(alpha = 0.5f)),
+                        border = BorderStroke(1.dp, p.border),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clickable(onClick = onOpenUpdates),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Icon(Icons.Filled.SystemUpdate, null, tint = p.primary)
-                                Column {
-                                    Text("$updatesCount atualização(ões)", color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text("Toque para revisar e atualizar", color = p.muted, fontSize = 12.sp)
+                            if (firstUpdateApp != null) {
+                                HomeAppIcon(app = firstUpdateApp, size = 42)
+                            } else {
+                                Surface(color = p.heroStart, shape = CircleShape) {
+                                    Icon(Icons.Filled.SystemUpdate, null, tint = p.primary, modifier = Modifier.padding(10.dp).size(22.dp))
                                 }
                             }
-                            Surface(color = p.heroStart, shape = RoundedCornerShape(999.dp)) {
-                                Text("Atualizar", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    if (updatesCount == 1) "1 atualização" else "$updatesCount atualizações",
+                                    color = p.text,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                )
+                                Text(
+                                    firstUpdateApp?.name ?: "Toque para revisar e atualizar",
+                                    color = p.muted,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Surface(
+                                color = p.surfaceHigh,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.clickable {
+                                    WzySounds.tap()
+                                    onUpdateAll()
+                                },
+                            ) {
+                                Text("Atualizar tudo", color = p.text, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
                             }
                         }
                     }
                 }
             }
 
-            // 6. Pastel Tinted "Recomendados para Você" Cards
+            // 6. Rich Tall Colorful "Recomendados para Você" Cards with Centered Icon Halo
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         "Recomendados para Você",
                         color = p.text,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 20.sp,
+                        fontSize = 21.sp,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     LazyRow(
@@ -488,21 +660,35 @@ fun ExpressiveHomeScreen(
                     ) {
                         items(recommended.size, key = { "rec_${recommended[it].id}_$it" }) { idx ->
                             val app = recommended[idx]
-                            val tint = pastelTints[idx % pastelTints.size]
+                            val tint = cardTints[idx % cardTints.size]
+                            val onCard = if (isLightTheme) p.text else Color.White
+                            val onCardMuted = if (isLightTheme) p.muted else Color.White.copy(alpha = 0.72f)
                             Surface(
-                                shape = RoundedCornerShape(24.dp),
+                                shape = RoundedCornerShape(26.dp),
                                 color = tint,
-                                modifier = Modifier.width(142.dp).clickable { onOpenApp(app) },
+                                modifier = Modifier.width(156.dp).height(212.dp).clickable { onOpenApp(app) },
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxSize().padding(14.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    HomeAppIcon(app = app, size = 70)
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(104.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = if (isLightTheme) 0.45f else 0.12f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            HomeAppIcon(app = app, size = 76)
+                                        }
+                                    }
                                     Column(modifier = Modifier.fillMaxWidth()) {
-                                        Text(app.name, color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(app.category, color = p.muted, fontSize = 11.sp, maxLines = 1)
+                                        Text(app.name, color = onCard, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(app.category, color = onCardMuted, fontSize = 12.sp, maxLines = 1)
                                     }
                                 }
                             }

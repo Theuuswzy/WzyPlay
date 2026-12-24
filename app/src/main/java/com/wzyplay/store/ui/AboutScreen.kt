@@ -1,10 +1,11 @@
 package com.wzyplay.store.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -14,126 +15,236 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wzyplay.store.BuildConfig
 import com.wzyplay.store.data.WzyConfig
+import com.wzyplay.store.platform.WzySounds
 
 private val WzyFaqs = listOf(
     "De onde vêm os aplicativos?" to "Os APKs vêm diretamente dos repositórios oficiais no GitHub, GitLab e Codeberg, indexados diariamente pelo catálogo próprio do WzyPlay.",
-    "Como funciona a verificação de segurança?" to "Todo APK baixado tem seu hash SHA-256 calculado no aparelho e inspecionado pelo ApkInspector (permissões, assinatura e ABIs), além da consulta opcional no VirusTotal.",
+    "Como funciona a verificação de segurança?" to "Todo APK baixado tem sua integridade verificada no aparelho e inspecionada pelo Guardian (permissões, assinatura e ABIs), além da consulta opcional no VirusTotal.",
     "Os anúncios são obrigatórios?" to "Não! O WzyPlay não tem anúncios invasivos. O botão 'Abasteça o WzyPlay' só carrega o Unity Ads quando você escolhe voluntariamente apoiar.",
-    "Como atualizar o próprio WzyPlay?" to "Quando uma nova versão é publicada, o app exibe um aviso no topo da tela inicial e instala por cima sem perder seus favoritos.",
+    "Como atualizar o próprio WzyPlay?" to "Quando uma nova versão é publicada, o app avisa automaticamente e instala por cima sem perder seus favoritos.",
 )
 
 @Composable
 fun AboutWzyScreen(
     adsWatched: Int,
+    showBackButton: Boolean = true,
     onSupportAd: ((String) -> Unit) -> Unit,
+    onOpenReleases: () -> Unit = {},
+    onOpenGuardian: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenWrapped: () -> Unit = {},
     onOpenUrl: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val p = LocalWzyPalette.current
     var adMsg by remember { mutableStateOf<String?>(null) }
+    var showFaqList by remember { mutableStateOf(false) }
     var expandedFaq by remember { mutableStateOf<Int?>(null) }
+    val adProgress = ((adsWatched % 3) / 3f).coerceIn(0f, 1f)
+    val remaining = 3 - (adsWatched % 3)
 
-    Scaffold(
-        containerColor = p.bg,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg),
-                navigationIcon = {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(p.bg),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        // Header row
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (showBackButton) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = p.text)
                     }
-                },
-                title = { Text("Sobre o WzyPlay", color = p.text, fontWeight = FontWeight.ExtraBold) },
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Surface(color = p.heroStart, shape = CircleShape) {
-                        Icon(Icons.Filled.PlayArrow, null, tint = p.primary, modifier = Modifier.padding(22.dp).size(42.dp))
-                    }
-                    Text("WzyPlay", color = p.text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Desenvolvido por ${WzyConfig.DEVELOPER}", color = p.primary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text(
-                        "Loja Android própria, rápida, leve e 100% em português — com catálogo aberto, inspeção de pacotes e atualizações diretas.",
-                        color = p.muted,
-                        fontSize = 13.sp,
-                    )
-                }
-            }
-
-            // Connect row
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = p.surface,
-                        border = BorderStroke(1.dp, p.border),
-                        modifier = Modifier.weight(1f).clickable { onOpenUrl(WzyConfig.DATA_REPO_URL) },
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Filled.Code, null, tint = p.primary)
-                            Text("GitHub", color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = p.surface,
-                        border = BorderStroke(1.dp, p.border),
-                        modifier = Modifier.weight(1f).clickable { onOpenUrl(WzyConfig.WEBSITE_URL) },
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Filled.Language, null, tint = p.primary)
-                            Text("Site", color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = p.surface,
-                        border = BorderStroke(1.dp, p.border),
-                        modifier = Modifier.weight(1f).clickable { onOpenUrl(WzyConfig.PRIVACY_URL) },
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Filled.VerifiedUser, null, tint = p.primary)
-                            Text("Privacidade", color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
+                } else {
+                    Surface(color = p.primary, shape = CircleShape) {
+                        Icon(Icons.Filled.PlayArrow, null, tint = p.onPrimary, modifier = Modifier.padding(8.dp).size(18.dp))
                     }
                 }
-            }
-
-            // Support card
-            item {
+                Text("Sobre o WzyPlay", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { WzySounds.tap(); onOpenGuardian() }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Filled.GppGood, contentDescription = "Guardian", tint = Color(0xFFFF6B8B))
+                }
+                IconButton(onClick = { WzySounds.tap(); onOpenSettings() }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Configurações", tint = p.text)
+                }
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = p.heroStart,
-                    border = BorderStroke(1.dp, p.primary.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth().clickable { onSupportAd { adMsg = it } },
+                    shape = CircleShape,
+                    color = p.surfaceHigh,
+                    border = BorderStroke(1.dp, p.border),
+                    modifier = Modifier.size(34.dp).clickable { WzySounds.tap(); onOpenWrapped() },
                 ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Abasteça o WzyPlay", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                        Text(adMsg ?: "$adsWatched anúncio(s) assistidos • toque para apoiar gratuitamente", color = p.primary, fontSize = 12.sp)
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("W", color = p.primary, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                     }
                 }
             }
+        }
 
-            // FAQ section
-            item {
-                Text("Perguntas frequentes", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+        // Center Developer Emblem (Theuswzy)
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(136.dp)
+                            .clip(RoundedCornerShape(42.dp))
+                            .background(p.surfaceHigh),
+                    )
+                    Surface(
+                        color = p.primary,
+                        shape = RoundedCornerShape(34.dp),
+                        modifier = Modifier.size(104.dp).clickable {
+                            WzySounds.pop()
+                            onOpenWrapped()
+                        },
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(Icons.Filled.EmojiEvents, null, tint = p.onPrimary, modifier = Modifier.size(30.dp))
+                            Text("WzyPlay", color = p.onPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        }
+                    }
+                }
+                Text(WzyConfig.DEVELOPER, color = p.text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Toque no emblema para abrir seu Wrapped", color = p.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Loja Android independente, rápida e 100% em português — sem rastreamento, com catálogo próprio atualizado diariamente.",
+                    color = p.muted,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 19.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
             }
+        }
+
+        // Conectar (4 geometric icon tiles)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Conectar", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    ConnectGeoTile("GitHub", Icons.Filled.Code, Color(0xFF2E323C), CircleShape) {
+                        WzySounds.tap(); onOpenUrl("https://github.com/Theuuswzy/WzyPlay")
+                    }
+                    ConnectGeoTile("Site", Icons.Filled.Language, Color(0xFF1F2B6B), RoundedCornerShape(18.dp)) {
+                        WzySounds.tap(); onOpenUrl(WzyConfig.WEBSITE_URL)
+                    }
+                    ConnectGeoTile("Releases", Icons.Filled.NewReleases, Color(0xFF1A5A46), RoundedCornerShape(24.dp)) {
+                        WzySounds.tap(); onOpenReleases()
+                    }
+                    ConnectGeoTile("Privacidade", Icons.Filled.VerifiedUser, Color(0xFF3E266B), RoundedCornerShape(14.dp)) {
+                        WzySounds.tap(); onOpenUrl(WzyConfig.PRIVACY_URL)
+                    }
+                }
+            }
+        }
+
+        // Apoie o WzyPlay (Wide purple support card with progress bar)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Apoie o WzyPlay", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = Color(0xFF5A186B),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        WzySounds.tap()
+                        onSupportAd { adMsg = it }
+                    },
+                ) {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Surface(color = Color.White.copy(alpha = 0.14f), shape = CircleShape) {
+                                Icon(Icons.Filled.RocketLaunch, null, tint = Color.White, modifier = Modifier.padding(12.dp).size(24.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Abasteça o WzyPlay", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                                Text(adMsg ?: "Apoie o projeto gratuitamente", color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp)
+                            }
+                            Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                        }
+                        LinearProgressIndicator(
+                            progress = { adProgress },
+                            color = Color(0xFFE0A3FF),
+                            trackColor = Color.White.copy(alpha = 0.18f),
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                        )
+                        Text("$adsWatched assistidos • faltam $remaining para Apoiador", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        // Ajuda (2x1 Bento Cards: FAQ + Novidades)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Ajuda", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = p.surface,
+                        border = BorderStroke(1.dp, p.border),
+                        modifier = Modifier.weight(1f).height(148.dp).clickable {
+                            WzySounds.tap()
+                            showFaqList = !showFaqList
+                        },
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                            Surface(color = p.heroStart, shape = CircleShape) {
+                                Icon(Icons.Filled.HelpOutline, null, tint = p.primary, modifier = Modifier.padding(10.dp).size(20.dp))
+                            }
+                            Column {
+                                Text("Perguntas frequentes", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("Segurança e dúvidas", color = p.muted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = p.surface,
+                        border = BorderStroke(1.dp, p.border),
+                        modifier = Modifier.weight(1f).height(148.dp).clickable {
+                            WzySounds.tap()
+                            onOpenReleases()
+                        },
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                            Surface(color = p.heroStart, shape = CircleShape) {
+                                Icon(Icons.Filled.Verified, null, tint = p.primary, modifier = Modifier.padding(10.dp).size(20.dp))
+                            }
+                            Column {
+                                Text("Novidades", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("Notas de lançamento", color = p.muted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Expandable FAQ accordion when tapped
+        if (showFaqList) {
             items(WzyFaqs.size) { idx ->
                 val (q, a) = WzyFaqs[idx]
                 val open = expandedFaq == idx
@@ -145,39 +256,57 @@ fun AboutWzyScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(q, color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        if (open) {
+                        AnimatedVisibility(visible = open) {
                             Text(a, color = p.muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                     }
                 }
             }
+        }
 
-            // Release notes
-            item {
-                Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Novidades da versão ${BuildConfig.VERSION_NAME}", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(
-                            "• Auto-atualização em segundo plano com notificação do Android\n" +
-                                "• Catálogo próprio com 1.467+ aplicativos (Android, TV e PC)\n" +
-                                "• WzyPlay IA + Guardian (exportar APK e auditoria de permissões)\n" +
-                                "• 6 ícones alternativos do app + 5 temas + 4 paletas\n" +
-                                "• Suporte a .apks/.xapk, SHA-256 e downloads retomáveis",
-                            color = p.muted,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                        )
+        // Footer version pills
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(color = p.surfaceHigh, shape = RoundedCornerShape(999.dp)) {
+                        Text("v${BuildConfig.VERSION_NAME}", color = p.text, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                    }
+                    Surface(color = p.primary, shape = RoundedCornerShape(999.dp)) {
+                        Text("Nativo", color = p.onPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                    }
+                    Surface(color = p.heroStart, shape = RoundedCornerShape(999.dp)) {
+                        Text("Fonte: Remoto", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
                     }
                 }
-            }
-
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistChip(onClick = {}, label = { Text("v${BuildConfig.VERSION_NAME}") })
-                    AssistChip(onClick = {}, label = { Text("Nativo") })
-                    AssistChip(onClick = {}, label = { Text("Fonte: Remoto") })
-                }
+                Text("Desenvolvido por ${WzyConfig.DEVELOPER}", color = p.muted, fontSize = 12.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun ConnectGeoTile(
+    label: String,
+    icon: ImageVector,
+    bgColor: Color,
+    shape: Shape,
+    onClick: () -> Unit,
+) {
+    val p = LocalWzyPalette.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Surface(color = bgColor, shape = shape, modifier = Modifier.size(62.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(26.dp))
+            }
+        }
+        Text(label, color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
