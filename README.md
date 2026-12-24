@@ -1,28 +1,55 @@
+<div align="center">
+
+<img src="docs/media/banner.jpg" alt="WzyPlay" width="100%" />
+
+<br />
+<br />
+
 # WzyPlay
 
-Loja independente de aplicativos Android desenvolvida por **Theuswzy**, 100% em português (PT-BR), com catálogo próprio atualizado diariamente, instalador nativo para `.apk` e pacotes divididos (`.apks`, `.apkm`, `.xapk`), verificação de integridade SHA-256, inspetor de segurança, **WzyPlay IA** e **Guardian**.
+**Loja Android independente, rápida e 100% em português.**
 
-## Site oficial e download
-- **Site:** https://wzyplay.pages.dev/
-- **Política de privacidade:** https://wzyplay.pages.dev/privacy
+[![Versão](https://img.shields.io/badge/Versão-v1.0.0-10B981?style=for-the-badge)](https://github.com/Theuuswzy/WzyPlay/releases/latest)
+[![Tamanho](https://img.shields.io/badge/APK-4.2%20MB-0F172A?style=for-the-badge)](https://github.com/Theuuswzy/WzyPlay/releases/download/v1.0.0/WzyPlay-1.0.0.apk)
+[![Android](https://img.shields.io/badge/Android-7.0%2B-0F172A?style=for-the-badge)](#instalação)
+[![Site](https://img.shields.io/badge/Site-wzyplay.pages.dev-10B981?style=for-the-badge)](https://wzyplay.pages.dev/)
 
-## Recursos principais
-- **Catálogo próprio** com mais de 1.460 aplicativos verificados (Android, TV e PC) servidos pela CDN em `wzyplay.pages.dev`.
-- **Instalador inteligente** com suporte a download retomável, verificação SHA-256, seleção de variante por arquitetura (`ARM64`, `Universal`, `ARMv7`, `x86_64`) e pacotes split (`.apks`, `.apkm`, `.xapk`).
-- **Auto-atualização integrada** via `config.json` com verificação periódica em segundo plano.
-- **WzyPlay IA** para descoberta de aplicativos (busca local instantânea + suporte opcional a APIs em nuvem).
-- **Guardian** para auditar permissões e fazer backup dos APKs instalados no aparelho.
-- **Personalização completa:** 5 temas (`Sistema`, `Claro`, `Crepúsculo`, `Escuro`, `OLED`), 4 paletas de destaque, 6 ícones selecionáveis, barra flutuante/clássica e efeitos sonoros opcionais.
+<br />
 
-## Compilação local
-Requisitos: JDK 21 e Android SDK (`compileSdk 37`, `minSdk 24`, `targetSdk 35`).
+**[Baixar WzyPlay v1.0.0 (APK)](https://github.com/Theuuswzy/WzyPlay/releases/download/v1.0.0/WzyPlay-1.0.0.apk)** · **[Site Oficial](https://wzyplay.pages.dev/)** · **[Política de Privacidade](https://wzyplay.pages.dev/privacy)**
 
-```bash
-./gradlew assembleDebug
-```
+</div>
 
-Para gerar uma versão `release` assinada, crie `keystore.properties` na raiz do projeto (arquivo ignorado pelo Git) com `storeFile`, `storePassword`, `keyAlias` e `keyPassword`, e execute:
+---
 
-```bash
-./gradlew assembleRelease
-```
+## Telas do Aplicativo
+
+<div align="center">
+  <img src="docs/media/showcase.jpg" alt="Telas do WzyPlay — Início, Detalhes do App e Configurações" width="100%" />
+</div>
+
+---
+
+## Principais Recursos
+
+| Recurso | Descrição |
+| :--- | :--- |
+| **Catálogo Próprio** | **1.467+ aplicativos** verificados para Android, TV e PC, atualizados diariamente via CDN. |
+| **Instalador Nativo** | Downloads retomáveis, seleção automática de ABI (`ARM64`, `Universal`, `ARMv7`) e suporte a `.apk`, `.apks`, `.apkm` e `.xapk`. |
+| **Auto-Atualização** | Notificações em segundo plano e atualização direta por dentro do próprio WzyPlay. |
+| **Segurança & Guardian** | Verificação `SHA-256`, inspeção de permissões e assinatura antes de instalar, integração VirusTotal e backup de APKs em 1 toque. |
+| **WzyPlay IA** | Assistente integrado para encontrar apps descrevendo o que você precisa (modo local ou via API). |
+| **Personalização** | 5 temas (`Sistema`, `Claro`, `Crepúsculo`, `Escuro`, `OLED`), 4 paletas de cor e 6 ícones selecionáveis. |
+
+---
+
+## Instalação
+
+1. Baixe o [**WzyPlay-1.0.0.apk**](https://github.com/Theuuswzy/WzyPlay/releases/download/v1.0.0/WzyPlay-1.0.0.apk) (`4,22 MB` • assinado com chave permanente).
+2. Abra o arquivo no seu Android (`7.0` ou superior) e confirme a instalação.
+3. Pronto — as próximas versões serão avisadas e atualizadas automaticamente por dentro do app.
+
+<div align="center">
+  <br />
+  <sub>Desenvolvido por <strong>Theuswzy</strong> • <a href="https://wzyplay.pages.dev/">wzyplay.pages.dev</a></sub>
+</div>
