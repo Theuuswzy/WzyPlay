@@ -27,7 +27,7 @@ data class WzyPalette(
     val heroStart: Color,
 )
 
-private fun accentColor(preset: AccentPreset, light: Boolean): Triple<Color, Color, Color> = when (preset) {
+private fun accentColor(preset: AccentPreset, light: Boolean, customArgb: Int): Triple<Color, Color, Color> = when (preset) {
     AccentPreset.EMERALD -> if (light) Triple(Color(0xFF00875A), Color.White, Color(0xFFDDF5E9))
     else Triple(Color(0xFF4BE3A4), Color(0xFF061812), Color(0xFF113528))
     AccentPreset.OCEAN -> if (light) Triple(Color(0xFF0065C2), Color.White, Color(0xFFDCEBFF))
@@ -36,6 +36,28 @@ private fun accentColor(preset: AccentPreset, light: Boolean): Triple<Color, Col
     else Triple(Color(0xFFFFC15E), Color(0xFF241502), Color(0xFF3B280D))
     AccentPreset.VIOLET -> if (light) Triple(Color(0xFF6B3FD9), Color.White, Color(0xFFECE4FF))
     else Triple(Color(0xFFB794FF), Color(0xFF180A33), Color(0xFF28194D))
+    AccentPreset.RUBY -> if (light) Triple(Color(0xFFC81E4A), Color.White, Color(0xFFFFE4EC))
+    else Triple(Color(0xFFFF6B8B), Color(0xFF2B0610), Color(0xFF3E1420))
+    AccentPreset.CYAN -> if (light) Triple(Color(0xFF007C91), Color.White, Color(0xFFD8F6FA))
+    else Triple(Color(0xFF38E2F7), Color(0xFF031D22), Color(0xFF0D2F38))
+    AccentPreset.ROSE -> if (light) Triple(Color(0xFFB83280), Color.White, Color(0xFFFDE6F3))
+    else Triple(Color(0xFFF687B3), Color(0xFF2B081B), Color(0xFF3C142B))
+    AccentPreset.LIME -> if (light) Triple(Color(0xFF4D7C0F), Color.White, Color(0xFFECFCCB))
+    else Triple(Color(0xFFA3E635), Color(0xFF142103), Color(0xFF23350B))
+    AccentPreset.INDIGO -> if (light) Triple(Color(0xFF4338CA), Color.White, Color(0xFFE0E7FF))
+    else Triple(Color(0xFF818CF8), Color(0xFF0E0B33), Color(0xFF1D1E4B))
+    AccentPreset.CUSTOM -> {
+        val base = Color(customArgb)
+        val lum = (0.299f * base.red + 0.587f * base.green + 0.114f * base.blue)
+        val onColor = if (lum > 0.55f) Color(0xFF090D12) else Color.White
+        val heroTint = if (light) base.copy(alpha = 0.16f) else Color(
+            red = (base.red * 0.22f).coerceIn(0f, 1f),
+            green = (base.green * 0.22f).coerceIn(0f, 1f),
+            blue = (base.blue * 0.22f).coerceIn(0f, 1f),
+            alpha = 1f,
+        )
+        Triple(base, onColor, heroTint)
+    }
 }
 
 val LocalWzyPalette = staticCompositionLocalOf {
@@ -57,6 +79,7 @@ val LocalWzyPalette = staticCompositionLocalOf {
 fun WzyPlayTheme(
     mode: ThemeMode = ThemeMode.DARK,
     accent: AccentPreset = AccentPreset.EMERALD,
+    customAccentArgb: Int = 0xFF10B981.toInt(),
     fontScale: Float = 1.0f,
     content: @Composable () -> Unit,
 ) {
@@ -65,7 +88,7 @@ fun WzyPlayTheme(
         if (systemDark) ThemeMode.DARK else ThemeMode.LIGHT
     } else mode
     val isLight = effectiveMode == ThemeMode.LIGHT
-    val (primary, onPrimary, hero) = accentColor(accent, isLight)
+    val (primary, onPrimary, hero) = accentColor(accent, isLight, customAccentArgb)
 
     val p = when (effectiveMode) {
         ThemeMode.LIGHT -> WzyPalette(

@@ -96,9 +96,11 @@ private fun formatStars(stars: Int): String = when {
 fun WzyPlayApp(
     themeMode: ThemeMode,
     accentPreset: AccentPreset,
+    customAccentArgb: Int,
     fontScale: Float,
     onChangeTheme: (ThemeMode) -> Unit,
     onChangeAccent: (AccentPreset) -> Unit,
+    onChangeCustomAccent: (Int) -> Unit,
     onChangeFontScale: (Float) -> Unit,
 ) {
     val p = LocalWzyPalette.current
@@ -131,6 +133,7 @@ fun WzyPlayApp(
     var compactMode by remember { mutableStateOf(prefs.isCompactMode()) }
     var wifiOnly by remember { mutableStateOf(prefs.isWifiOnly()) }
     var modernLayout by remember { mutableStateOf(prefs.isModernLayout()) }
+    var performanceMode by remember { mutableStateOf(prefs.isPerformanceMode()) }
     var pillBarStyle by remember { mutableStateOf(prefs.isPillBar()) }
     var barScale by remember { mutableStateOf(prefs.getBarScale()) }
     var aiStarEnabled by remember { mutableStateOf(prefs.isAiStarEnabled()) }
@@ -138,9 +141,14 @@ fun WzyPlayApp(
     var showTvTab by remember { mutableStateOf(prefs.isTabEnabled("tv", false)) }
     var showShizukuTab by remember { mutableStateOf(prefs.isTabEnabled("shizuku", false)) }
     var showMagiskTab by remember { mutableStateOf(prefs.isTabEnabled("magisk", false)) }
+    var showOnboarding by remember { mutableStateOf(!prefs.isOnboardingDone()) }
     var showAiScreen by remember { mutableStateOf(false) }
     var showGuardianScreen by remember { mutableStateOf(false) }
     var showAboutScreen by remember { mutableStateOf(false) }
+    var showSweepScreen by remember { mutableStateOf(false) }
+    var showWrappedScreen by remember { mutableStateOf(false) }
+    var showExtrasScreen by remember { mutableStateOf(false) }
+    var bestGameScore by remember { mutableStateOf(prefs.getMiniGameBest()) }
     var adsWatched by remember { mutableStateOf(prefs.getAdsWatched()) }
     var showDownloadsSheet by remember { mutableStateOf(false) }
     var activeDownloads by remember { mutableStateOf<List<ActiveDownload>>(emptyList()) }
@@ -352,13 +360,16 @@ fun WzyPlayApp(
     }
 
     // Native Android Back gesture support
-    BackHandler(enabled = selectedApp != null || showAiScreen || showGuardianScreen || showAboutScreen || activeTab != StoreTab.HOME) {
+    BackHandler(enabled = selectedApp != null || showAiScreen || showGuardianScreen || showAboutScreen || showSweepScreen || showWrappedScreen || showExtrasScreen || activeTab != StoreTab.HOME) {
         WzySounds.tap()
         when {
             selectedApp != null -> selectedApp = null
             showAiScreen -> showAiScreen = false
             showGuardianScreen -> showGuardianScreen = false
             showAboutScreen -> showAboutScreen = false
+            showSweepScreen -> showSweepScreen = false
+            showWrappedScreen -> showWrappedScreen = false
+            showExtrasScreen -> showExtrasScreen = false
             activeTab != StoreTab.HOME -> activeTab = StoreTab.HOME
         }
     }
@@ -426,6 +437,7 @@ fun WzyPlayApp(
                 updatesCount = updatesCount,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
+                performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = { triggerStoreUpdate(it) },
                 onOpenSearch = { activeTab = StoreTab.DISCOVER },
@@ -436,6 +448,7 @@ fun WzyPlayApp(
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) }
                 },
                 onQuickDownload = { startQuickDownload(it) },
+                onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
                 onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = { refresh(force = true) },
@@ -456,6 +469,7 @@ fun WzyPlayApp(
                 updatesCount = 0,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
+                performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
                 onOpenSearch = { activeTab = StoreTab.DISCOVER },
@@ -464,6 +478,7 @@ fun WzyPlayApp(
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
+                onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
                 onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = {},
@@ -484,6 +499,7 @@ fun WzyPlayApp(
                 updatesCount = 0,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
+                performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
                 onOpenSearch = { activeTab = StoreTab.DISCOVER },
@@ -492,6 +508,7 @@ fun WzyPlayApp(
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
+                onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
                 onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = {},
@@ -512,6 +529,7 @@ fun WzyPlayApp(
                 updatesCount = 0,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
+                performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
                 onOpenSearch = { activeTab = StoreTab.DISCOVER },
@@ -520,6 +538,7 @@ fun WzyPlayApp(
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
+                onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
                 onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = {},
@@ -540,6 +559,7 @@ fun WzyPlayApp(
                 updatesCount = 0,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
+                performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
                 onOpenSearch = { activeTab = StoreTab.DISCOVER },
@@ -548,6 +568,7 @@ fun WzyPlayApp(
                 onOpenSettings = { activeTab = StoreTab.CONFIG },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
+                onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
                 onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = {},
@@ -589,11 +610,13 @@ fun WzyPlayApp(
             StoreTab.CONFIG -> BentoSettingsScreen(
                 themeMode = themeMode,
                 accentPreset = accentPreset,
+                customAccentArgb = customAccentArgb,
                 fontScale = fontScale,
                 barScale = barScale,
                 compactMode = compactMode,
                 wifiOnly = wifiOnly,
                 modernLayout = modernLayout,
+                performanceMode = performanceMode,
                 pillBarStyle = pillBarStyle,
                 aiStarEnabled = aiStarEnabled,
                 showPcTab = showPcTab,
@@ -613,6 +636,7 @@ fun WzyPlayApp(
                 updatingStore = updatingStore,
                 onChangeTheme = onChangeTheme,
                 onChangeAccent = onChangeAccent,
+                onChangeCustomAccent = onChangeCustomAccent,
                 onChangeFontScale = onChangeFontScale,
                 onChangeBarScale = { sc ->
                     barScale = sc
@@ -629,6 +653,10 @@ fun WzyPlayApp(
                 onToggleLayout = {
                     modernLayout = !modernLayout
                     prefs.setModernLayout(modernLayout)
+                },
+                onTogglePerformanceMode = {
+                    performanceMode = !performanceMode
+                    prefs.setPerformanceMode(performanceMode)
                 },
                 onTogglePillBar = {
                     pillBarStyle = !pillBarStyle
@@ -649,6 +677,10 @@ fun WzyPlayApp(
                 onOpenAi = { showAiScreen = true },
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenAbout = { showAboutScreen = true },
+                onOpenSweep = { showSweepScreen = true },
+                onOpenWrapped = { showWrappedScreen = true },
+                onOpenExtras = { showExtrasScreen = true },
+                onOpenOnboarding = { showOnboarding = true },
                 onPickLocalApk = {
                     runCatching {
                         localApkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
@@ -860,6 +892,54 @@ fun WzyPlayApp(
         }
 
         AnimatedVisibility(
+            visible = showSweepScreen,
+            enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(160)),
+        ) {
+            SweepScreen(
+                onCatalogCleared = {
+                    repo.clearCache()
+                    refresh(force = true)
+                },
+                onBack = { showSweepScreen = false },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showWrappedScreen,
+            enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(160)),
+        ) {
+            WrappedScreen(
+                apps = apps,
+                history = history,
+                favorites = favorites,
+                installed = installed,
+                adsWatched = adsWatched,
+                bestGameScore = bestGameScore,
+                onBack = { showWrappedScreen = false },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showExtrasScreen,
+            enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(160)),
+        ) {
+            ExtrasScreen(
+                bestScore = bestGameScore,
+                onNewBestScore = { s ->
+                    bestGameScore = s
+                    prefs.setMiniGameBest(s)
+                },
+                onOpenUrl = { url ->
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                },
+                onBack = { showExtrasScreen = false },
+            )
+        }
+
+        AnimatedVisibility(
             visible = selectedApp != null,
             enter = slideInHorizontally(tween(250)) { it / 3 } + fadeIn(tween(200)),
             exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(160)),
@@ -889,6 +969,21 @@ fun WzyPlayApp(
                     onBack = { selectedApp = null },
                 )
             }
+        }
+
+        AnimatedVisibility(
+            visible = showOnboarding,
+            enter = fadeIn(tween(240)),
+            exit = fadeOut(tween(240)),
+        ) {
+            OnboardingScreen(
+                themeMode = themeMode,
+                onChangeTheme = onChangeTheme,
+                onFinish = {
+                    prefs.setOnboardingDone(true)
+                    showOnboarding = false
+                },
+            )
         }
     }
 }

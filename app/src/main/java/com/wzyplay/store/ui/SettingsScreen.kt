@@ -1,7 +1,9 @@
 package com.wzyplay.store.ui
 
+import android.content.Intent
 import android.os.Environment
 import android.os.StatFs
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -56,11 +58,13 @@ private fun getStorageStats(): Pair<Double, Double> = runCatching {
 fun BentoSettingsScreen(
     themeMode: ThemeMode,
     accentPreset: AccentPreset,
+    customAccentArgb: Int,
     fontScale: Float,
     barScale: Float,
     compactMode: Boolean,
     wifiOnly: Boolean,
     modernLayout: Boolean,
+    performanceMode: Boolean,
     pillBarStyle: Boolean,
     aiStarEnabled: Boolean,
     showPcTab: Boolean,
@@ -80,17 +84,23 @@ fun BentoSettingsScreen(
     updatingStore: Boolean,
     onChangeTheme: (ThemeMode) -> Unit,
     onChangeAccent: (AccentPreset) -> Unit,
+    onChangeCustomAccent: (Int) -> Unit,
     onChangeFontScale: (Float) -> Unit,
     onChangeBarScale: (Float) -> Unit,
     onToggleCompact: () -> Unit,
     onToggleWifiOnly: () -> Unit,
     onToggleLayout: () -> Unit,
+    onTogglePerformanceMode: () -> Unit,
     onTogglePillBar: () -> Unit,
     onToggleAiStar: () -> Unit,
     onToggleExtraTab: (String) -> Unit,
     onOpenAi: () -> Unit,
     onOpenGuardian: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenSweep: () -> Unit,
+    onOpenWrapped: () -> Unit,
+    onOpenExtras: () -> Unit,
+    onOpenOnboarding: () -> Unit,
     onPickLocalApk: () -> Unit,
     onOpenDownloadsSheet: () -> Unit,
     onSaveVtKey: (String) -> Unit,
@@ -182,7 +192,7 @@ fun BentoSettingsScreen(
             }
 
             item {
-                SettingsGroupCard("Paleta de cores") {
+                SettingsGroupCard("Paleta de cores (10 temas + Criador)") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(AccentPreset.entries) { preset ->
                             val swatch = when (preset) {
@@ -190,6 +200,12 @@ fun BentoSettingsScreen(
                                 AccentPreset.OCEAN -> Color(0xFF5FB0FF)
                                 AccentPreset.AMBER -> Color(0xFFFFC15E)
                                 AccentPreset.VIOLET -> Color(0xFFB794FF)
+                                AccentPreset.RUBY -> Color(0xFFFF6B8B)
+                                AccentPreset.CYAN -> Color(0xFF38E2F7)
+                                AccentPreset.ROSE -> Color(0xFFF687B3)
+                                AccentPreset.LIME -> Color(0xFFA3E635)
+                                AccentPreset.INDIGO -> Color(0xFF818CF8)
+                                AccentPreset.CUSTOM -> Color(customAccentArgb)
                             }
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -206,6 +222,49 @@ fun BentoSettingsScreen(
                             }
                         }
                     }
+
+                    // Criador de Paleta Própria (HSV)
+                    Spacer(Modifier.height(10.dp))
+                    val hsv = remember(customAccentArgb) {
+                        FloatArray(3).also { android.graphics.Color.colorToHSV(customAccentArgb, it) }
+                    }
+                    var hue by remember(customAccentArgb) { mutableStateOf(hsv[0]) }
+                    var sat by remember(customAccentArgb) { mutableStateOf(hsv[1].coerceIn(0.35f, 1f)) }
+                    var bri by remember(customAccentArgb) { mutableStateOf(hsv[2].coerceIn(0.45f, 1f)) }
+                    val hexText = "#%06X".format(0xFFFFFF and customAccentArgb)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Criador de cor própria", color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(hexText, color = p.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    Text("Matiz (${hue.toInt()}°)", color = p.muted, fontSize = 11.sp)
+                    Slider(
+                        value = hue,
+                        onValueChange = {
+                            hue = it
+                            onChangeCustomAccent(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bri)))
+                        },
+                        valueRange = 0f..360f,
+                    )
+                    Text("Saturação (${(sat * 100).toInt()}%)", color = p.muted, fontSize = 11.sp)
+                    Slider(
+                        value = sat,
+                        onValueChange = {
+                            sat = it
+                            onChangeCustomAccent(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bri)))
+                        },
+                        valueRange = 0.35f..1f,
+                    )
+                }
+            }
+
+            item {
+                SettingsGroupCard("Desempenho e economia") {
+                    ExtraTabToggleRow(
+                        "Modo Desempenho",
+                        "Reduz animações automáticas para celulares mais simples e economia de bateria",
+                        performanceMode,
+                        onTogglePerformanceMode,
+                    )
                 }
             }
 
@@ -318,6 +377,52 @@ fun BentoSettingsScreen(
                             Icon(Icons.Filled.InstallMobile, null, tint = p.primary, modifier = Modifier.size(26.dp))
                             Text("APK local", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                             Text("Instalar arquivo do celular", color = p.muted, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            item {
+                val prefsLocal = remember { LocalPrefs(context) }
+                var installerMethod by remember { mutableStateOf(prefsLocal.getInstallerMethod()) }
+                val shizukuInstalled = remember {
+                    runCatching { context.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0) != null }.getOrDefault(false)
+                }
+                SettingsGroupCard("Método de instalação") {
+                    InstallerMethod.entries.forEach { method ->
+                        val selected = installerMethod == method
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) p.heroStart else p.surfaceHigh,
+                            border = BorderStroke(1.dp, if (selected) p.primary else p.border),
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                WzySounds.tap()
+                                installerMethod = method
+                                prefsLocal.setInstallerMethod(method)
+                            },
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                RadioButton(selected = selected, onClick = null)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(method.label, color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(method.subtitle, color = p.muted, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                    if (installerMethod == InstallerMethod.SHIZUKU) {
+                        Text(
+                            if (shizukuInstalled) "Shizuku detectado neste aparelho." else "Shizuku não detectado — instale pela aba Relay ou use o instalador padrão.",
+                            color = if (shizukuInstalled) p.primary else p.muted,
+                            fontSize = 11.sp,
+                        )
+                    } else if (installerMethod == InstallerMethod.WIRELESS_ADB) {
+                        OutlinedButton(
+                            onClick = {
+                                runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Abrir Opções do Desenvolvedor", fontSize = 12.sp)
                         }
                     }
                 }
@@ -486,7 +591,7 @@ fun BentoSettingsScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                BentoCategoryCard("Segurança", "Guardian, APK, VT", Icons.Filled.Shield, Modifier.weight(1f)) {
+                BentoCategoryCard("Segurança", "Guardian, APK, Shizuku", Icons.Filled.Shield, Modifier.weight(1f)) {
                     WzySounds.tap(); subPage = SettingsSubPage.SECURITY
                 }
                 BentoCategoryCard("Sobre", "FAQ, novidades, links", Icons.Filled.Info, Modifier.weight(1f)) {
@@ -494,28 +599,36 @@ fun BentoSettingsScreen(
                 }
             }
         }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                BentoCategoryCard("Wrapped", "Sua retrospectiva", Icons.Filled.BarChart, Modifier.weight(1f)) {
+                    WzySounds.tap(); onOpenWrapped()
+                }
+                BentoCategoryCard("Comunidade", "Mini-game & links", Icons.Filled.SportsEsports, Modifier.weight(1f)) {
+                    WzySounds.tap(); onOpenExtras()
+                }
+            }
+        }
 
-        // Storage & Limpeza Bento Card
+        // Storage & Limpeza Bento Card (opens dedicated Sweep screen)
         item {
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = p.surface,
                 border = BorderStroke(1.dp, p.border),
                 modifier = Modifier.fillMaxWidth().clickable {
-                    WzySounds.pop()
-                    val res = CacheSweep.cleanDownloadedApks(context)
-                    sweepBytes = CacheSweep.getDownloadsBytes(context)
-                    sweepCount = CacheSweep.getDownloadsCount(context)
-                    sweepMsg = if (res.filesRemoved > 0) "Liberados ${ApkInstaller.formatBytes(res.bytesFreed)} (${res.filesRemoved} APKs)." else "Nenhum APK temporário."
+                    WzySounds.tap()
+                    onOpenSweep()
                 },
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Filled.CleaningServices, null, tint = p.primary)
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Limpeza", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                            Text(sweepMsg ?: "$sweepCount APK(s) • ${ApkInstaller.formatBytes(sweepBytes)} — toque para limpar", color = if (sweepMsg != null) p.primary else p.muted, fontSize = 12.sp)
+                            Text("Limpeza (Sweep)", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                            Text("$sweepCount APK(s) • ${ApkInstaller.formatBytes(sweepBytes)} — abrir painel completo", color = p.muted, fontSize = 12.sp)
                         }
+                        Icon(Icons.Filled.ChevronRight, null, tint = p.muted)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("%.1f GB livres".format(freeGb), color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -581,6 +694,17 @@ fun BentoSettingsScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("Verificar atualizações do WzyPlay (v${BuildConfig.VERSION_NAME})", fontWeight = FontWeight.SemiBold)
                 }
+            }
+        }
+        item {
+            TextButton(
+                onClick = {
+                    WzySounds.tap()
+                    onOpenOnboarding()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Rever guia inicial (Onboarding)", color = p.muted, fontSize = 12.sp)
             }
         }
     }

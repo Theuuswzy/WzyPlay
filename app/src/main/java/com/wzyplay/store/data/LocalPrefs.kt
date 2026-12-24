@@ -28,6 +28,18 @@ enum class AccentPreset(val label: String) {
     OCEAN("Oceano"),
     AMBER("Âmbar"),
     VIOLET("Violeta"),
+    RUBY("Rubi"),
+    CYAN("Ciano"),
+    ROSE("Rosa"),
+    LIME("Lima"),
+    INDIGO("Índigo"),
+    CUSTOM("Personalizada"),
+}
+
+enum class InstallerMethod(val label: String, val subtitle: String) {
+    STANDARD("Padrão do Android", "Sessão nativa segura (APK / APKS / XAPK)"),
+    SHIZUKU("Shizuku", "Instalação em lote sem tocar em cada tela"),
+    WIRELESS_ADB("ADB sem fio", "Usa Depuração Wi-Fi do aparelho"),
 }
 
 class LocalPrefs(context: Context) {
@@ -116,6 +128,27 @@ class LocalPrefs(context: Context) {
     fun getFontScale(): Float = prefs.getFloat(KEY_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.2f)
     fun setFontScale(v: Float) { prefs.edit().putFloat(KEY_FONT_SCALE, v.coerceIn(0.85f, 1.2f)).apply() }
 
+    fun getCustomAccentArgb(): Int = prefs.getInt(KEY_CUSTOM_ACCENT, 0xFF10B981.toInt())
+    fun setCustomAccentArgb(argb: Int) { prefs.edit().putInt(KEY_CUSTOM_ACCENT, argb).apply() }
+
+    fun isPerformanceMode(): Boolean = prefs.getBoolean(KEY_PERF_MODE, false)
+    fun setPerformanceMode(v: Boolean) { prefs.edit().putBoolean(KEY_PERF_MODE, v).apply() }
+
+    fun isOnboardingDone(): Boolean = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+    fun setOnboardingDone(v: Boolean) { prefs.edit().putBoolean(KEY_ONBOARDING_DONE, v).apply() }
+
+    fun getInstallerMethod(): InstallerMethod {
+        val raw = prefs.getString(KEY_INSTALLER_METHOD, InstallerMethod.STANDARD.name)
+        return runCatching { InstallerMethod.valueOf(raw ?: InstallerMethod.STANDARD.name) }
+            .getOrDefault(InstallerMethod.STANDARD)
+    }
+    fun setInstallerMethod(m: InstallerMethod) { prefs.edit().putString(KEY_INSTALLER_METHOD, m.name).apply() }
+
+    fun getMiniGameBest(): Int = prefs.getInt(KEY_GAME_BEST, 0)
+    fun setMiniGameBest(score: Int) {
+        if (score > getMiniGameBest()) prefs.edit().putInt(KEY_GAME_BEST, score).apply()
+    }
+
     fun isTabEnabled(key: String, default: Boolean = false): Boolean = prefs.getBoolean("tab_$key", default)
     fun setTabEnabled(key: String, v: Boolean) { prefs.edit().putBoolean("tab_$key", v).apply() }
 
@@ -151,5 +184,10 @@ class LocalPrefs(context: Context) {
         const val KEY_PILL_BAR = "pill_bar_style"
         const val KEY_BAR_SCALE = "bar_scale"
         const val KEY_FONT_SCALE = "font_scale"
+        const val KEY_CUSTOM_ACCENT = "custom_accent_argb"
+        const val KEY_PERF_MODE = "perf_mode"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val KEY_INSTALLER_METHOD = "installer_method"
+        const val KEY_GAME_BEST = "minigame_best"
     }
 }

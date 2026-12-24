@@ -83,6 +83,7 @@ fun ExpressiveHomeScreen(
     updatesCount: Int,
     compactMode: Boolean,
     modernLayout: Boolean,
+    performanceMode: Boolean,
     isLightTheme: Boolean,
     onInstallStoreUpdate: (ResolvedApk) -> Unit,
     onOpenSearch: () -> Unit,
@@ -91,6 +92,7 @@ fun ExpressiveHomeScreen(
     onOpenSettings: () -> Unit,
     onOpenSubmitApp: () -> Unit,
     onQuickDownload: (AppEntry) -> Unit,
+    onToggleFavorite: (AppEntry) -> Unit,
     onOpenInstalledApp: (String) -> Unit,
     onOpenApp: (AppEntry) -> Unit,
     onRetryIndex: () -> Unit,
@@ -336,8 +338,8 @@ fun ExpressiveHomeScreen(
             if (featured.isNotEmpty()) {
                 item {
                     val pagerState = rememberPagerState(pageCount = { featured.size })
-                    LaunchedEffect(pagerState, featured.size) {
-                        if (featured.size > 1) {
+                    LaunchedEffect(pagerState, featured.size, performanceMode) {
+                        if (featured.size > 1 && !performanceMode) {
                             while (true) {
                                 delay(5000L)
                                 if (!pagerState.isScrollInProgress) {
@@ -496,12 +498,14 @@ fun ExpressiveHomeScreen(
             items(sortedApps.take(visibleLimit), key = { "home_${it.id}_${it.name}" }) { app ->
                 val appKey = app.id.ifBlank { app.name }
                 val activeDl = activeDownloads.firstOrNull { it.appId == appKey }
-                CategoryAppRow(
+                SwipeableCategoryAppRow(
                     app = app,
                     compact = compactMode,
                     isInstalled = installed.containsKey(app.packageName),
+                    isFavorite = favorites.contains(appKey),
                     downloadProgress = activeDl?.progress,
                     onQuickDownload = { onQuickDownload(app) },
+                    onToggleFavorite = { onToggleFavorite(app) },
                     onOpenInstalled = { onOpenInstalledApp(app.packageName) },
                     onClick = { onOpenApp(app) },
                     modifier = Modifier.animateItem(),
@@ -512,12 +516,14 @@ fun ExpressiveHomeScreen(
             items(sortedApps.take(visibleLimit), key = { "list_${it.id}_${it.name}" }) { app ->
                 val appKey = app.id.ifBlank { app.name }
                 val activeDl = activeDownloads.firstOrNull { it.appId == appKey }
-                CategoryAppRow(
+                SwipeableCategoryAppRow(
                     app = app,
                     compact = compactMode,
                     isInstalled = installed.containsKey(app.packageName),
+                    isFavorite = favorites.contains(appKey),
                     downloadProgress = activeDl?.progress,
                     onQuickDownload = { onQuickDownload(app) },
+                    onToggleFavorite = { onToggleFavorite(app) },
                     onOpenInstalled = { onOpenInstalledApp(app.packageName) },
                     onClick = { onOpenApp(app) },
                     modifier = Modifier.animateItem(),
@@ -537,6 +543,81 @@ fun ExpressiveHomeScreen(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun SwipeableCategoryAppRow(
+    app: AppEntry,
+    compact: Boolean,
+    isInstalled: Boolean,
+    isFavorite: Boolean,
+    downloadProgress: Float?,
+    onQuickDownload: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onOpenInstalled: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = LocalWzyPalette.current
+    val swipeState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    WzySounds.pop()
+                    onToggleFavorite()
+                    false
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    WzySounds.tap()
+                    onQuickDownload()
+                    false
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        },
+    )
+    SwipeToDismissBox(
+        state = swipeState,
+        modifier = modifier,
+        backgroundContent = {
+            val dir = swipeState.dismissDirection
+            val bg = when (dir) {
+                SwipeToDismissBoxValue.StartToEnd -> p.heroStart
+                SwipeToDismissBoxValue.EndToStart -> p.primary.copy(alpha = 0.22f)
+                else -> Color.Transparent
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(bg)
+                    .padding(horizontal = 22.dp),
+            ) {
+                if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                    Row(modifier = Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(if (isFavorite) Icons.Filled.FavoriteBorder else Icons.Filled.Favorite, null, tint = p.primary)
+                        Text(if (isFavorite) "Remover favorito" else "Favoritar", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                } else if (dir == SwipeToDismissBoxValue.EndToStart) {
+                    Row(modifier = Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Baixar rápido", color = p.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Icon(Icons.Filled.Download, null, tint = p.primary)
+                    }
+                }
+            }
+        },
+    ) {
+        CategoryAppRow(
+            app = app,
+            compact = compact,
+            isInstalled = isInstalled,
+            downloadProgress = downloadProgress,
+            onQuickDownload = onQuickDownload,
+            onOpenInstalled = onOpenInstalled,
+            onClick = onClick,
+        )
     }
 }
 

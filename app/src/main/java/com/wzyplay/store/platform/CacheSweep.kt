@@ -40,4 +40,6 @@ object CacheSweep {
         }
         return SweepResult(removed, freed)
     }
+
+    fun clearDownloads(context: Context): Long = cleanDownloadedApks(context).bytesFreed
 }
