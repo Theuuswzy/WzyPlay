@@ -9,12 +9,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.wzyplay.store.data.LocalPrefs
+import com.wzyplay.store.platform.UpdateScheduler
 import com.wzyplay.store.ui.WzyPlayApp
 import com.wzyplay.store.ui.WzyPlayTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (UpdateScheduler.isEnabled(this)) {
+            runCatching { UpdateScheduler.schedule(this) }
+        }
         enableEdgeToEdge()
         setContent {
             val prefs = remember { LocalPrefs(this) }
