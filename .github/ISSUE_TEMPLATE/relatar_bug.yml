@@ -1,0 +1,26 @@
+name: Relatar problema (Bug)
+description: Avise se algo não funcionou como esperado no WzyPlay
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Versão do WzyPlay
+      placeholder: Ex. v1.7.1
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Modelo do celular e versão do Android
+      placeholder: Ex. Galaxy A54 • Android 14
+    validations:
+      required: false
+  - type: textarea
+    id: details
+    attributes:
+      label: O que aconteceu?
+      placeholder: Descreva o passo a passo para reproduzir o problema (se puder, anexe um print).
+    validations:
+      required: true

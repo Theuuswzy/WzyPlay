@@ -5,6 +5,7 @@
 /keystore.properties
 *.jks
 *.keystore
+*.apk
 /.idea
 .DS_Store
 /build

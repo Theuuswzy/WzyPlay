@@ -1,0 +1,37 @@
+name: Sugerir novo aplicativo
+description: Indique um aplicativo open-source para entrar no catálogo do WzyPlay
+title: "[App] "
+labels: ["sugestão-app"]
+body:
+  - type: input
+    id: app_name
+    attributes:
+      label: Nome do aplicativo
+      placeholder: Ex. NewPipe, LocalSend, DuckStation
+    validations:
+      required: true
+  - type: input
+    id: repo_url
+    attributes:
+      label: Link oficial do repositório (GitHub, GitLab ou Codeberg)
+      placeholder: https://github.com/autor/repositorio
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Plataforma
+      options:
+        - Android
+        - Ports & Jogos
+        - Android TV
+        - PC (Windows / Linux / macOS)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: O que o aplicativo faz?
+      placeholder: Explique rapidamente por que esse app é útil para a comunidade.
+    validations:
+      required: true
