@@ -148,10 +148,9 @@ fun ExpressiveHomeScreen(
     var selectedOs by remember { mutableStateOf("Todos os sistemas") }
     var onlyFavorites by remember { mutableStateOf(false) }
     var onlyInstalled by remember { mutableStateOf(false) }
-    var onlyWithShots by remember { mutableStateOf(false) }
     var sortOption by remember { mutableStateOf(SortOption.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var visibleLimit by remember(selectedCategory, selectedOs, onlyFavorites, onlyInstalled, onlyWithShots, sortOption) { mutableStateOf(40) }
+    var visibleLimit by remember(selectedCategory, selectedOs, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
 
     val visibleCatalog = remember(apps, hiddenApps) {
         if (hiddenApps.isEmpty()) apps else apps.filterNot { hiddenApps.contains(it.id.ifBlank { it.name }) }
@@ -167,12 +166,11 @@ fun ExpressiveHomeScreen(
         }
     }
 
-    val sortedApps = remember(visibleCatalog, selectedCategory, selectedOs, onlyFavorites, onlyInstalled, onlyWithShots, sortOption, favorites, installed) {
+    val sortedApps = remember(visibleCatalog, selectedCategory, selectedOs, onlyFavorites, onlyInstalled, sortOption, favorites, installed) {
         val base = visibleCatalog.filter { app ->
             val matchCat = selectedCategory == "Início" || app.category.equals(selectedCategory, ignoreCase = true)
             val matchFav = !onlyFavorites || favorites.contains(app.id.ifBlank { app.name })
             val matchInst = !onlyInstalled || installed.containsKey(app.packageName)
-            val matchShots = !onlyWithShots || app.screenshots.isNotEmpty()
             val matchOs = if (!showOsFilters || selectedOs == "Todos os sistemas") {
                 true
             } else {
@@ -184,7 +182,7 @@ fun ExpressiveHomeScreen(
                     else -> true
                 }
             }
-            matchCat && matchFav && matchInst && matchShots && matchOs
+            matchCat && matchFav && matchInst && matchOs
         }
         when (sortOption) {
             SortOption.RECENT -> base
@@ -440,27 +438,6 @@ fun ExpressiveHomeScreen(
                             text = "Instalados",
                             color = if (onlyInstalled) p.onPrimary else p.text,
                             fontWeight = if (onlyInstalled) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-
-                item {
-                    val shotsBg by animateColorAsState(if (onlyWithShots) p.primary else p.surface, label = "shotsBg")
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = shotsBg,
-                        border = BorderStroke(1.dp, if (onlyWithShots) p.primary else p.border),
-                        modifier = Modifier.clickable {
-                            WzySounds.tap()
-                            onlyWithShots = !onlyWithShots
-                        },
-                    ) {
-                        Text(
-                            text = "Com fotos",
-                            color = if (onlyWithShots) p.onPrimary else p.text,
-                            fontWeight = if (onlyWithShots) FontWeight.Bold else FontWeight.Medium,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                         )
