@@ -411,12 +411,18 @@ fun ExpressiveAppDetailScreen(
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(rel.versionName.ifBlank { "v${idx + 1}" }, color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        val badgeColor = when (rel.channel) {
+                                            "ESTÁVEL" -> Color(0xFF065F46)
+                                            "BETA" -> Color(0xFF9A3412)
+                                            "ALPHA" -> Color(0xFF7E22CE)
+                                            else -> Color(0xFF1E3A8A)
+                                        }
                                         Surface(
-                                            color = if (rel.isPrerelease) Color(0xFF9A3412) else Color(0xFF065F46),
+                                            color = badgeColor,
                                             shape = RoundedCornerShape(6.dp),
                                         ) {
                                             Text(
-                                                if (rel.isPrerelease) "BETA" else "ESTÁVEL",
+                                                rel.channel,
                                                 color = Color.White,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 10.sp,
@@ -846,8 +852,15 @@ fun ExpressiveAppDetailScreen(
                             Icon(Icons.Filled.Verified, null, tint = p.primary, modifier = Modifier.size(15.dp))
                         }
                         val starsLabel = formatStars(app.stars)
-                        if (starsLabel.isNotBlank()) {
-                            Text("★ $starsLabel estrelas • ${app.category}", color = p.muted, fontSize = 12.sp)
+                        val dlLabel = if (app.downloadCount >= 1000) "${formatStars(app.downloadCount.toInt())} downloads"
+                            else if (app.downloadCount > 0) "${app.downloadCount} downloads" else ""
+                        val statsLine = listOfNotNull(
+                            starsLabel.takeIf { it.isNotBlank() }?.let { "★ $it estrelas" },
+                            dlLabel.takeIf { it.isNotBlank() },
+                            app.category.takeIf { it.isNotBlank() },
+                        ).joinToString(" • ")
+                        if (statsLine.isNotBlank()) {
+                            Text(statsLine, color = p.muted, fontSize = 12.sp)
                         }
                         // Live status line
                         when {
@@ -894,10 +907,16 @@ fun ExpressiveAppDetailScreen(
                         Text("Versão", color = p.muted, fontSize = 11.sp)
                     }
 
-                    // Tamanho
+                    // Tamanho (mostra instantaneamente do catálogo pré-indexado ou da release)
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f).padding(vertical = 6.dp)) {
+                        val displaySize = when {
+                            resolved != null && resolved.sizeBytes > 0L -> ApkInstaller.formatBytes(resolved.sizeBytes)
+                            app.sizeBytes > 0L -> ApkInstaller.formatBytes(app.sizeBytes)
+                            app.size.isNotBlank() -> app.size
+                            else -> "—"
+                        }
                         Text(
-                            resolved?.let { ApkInstaller.formatBytes(it.sizeBytes) } ?: "—",
+                            displaySize,
                             color = p.text,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,

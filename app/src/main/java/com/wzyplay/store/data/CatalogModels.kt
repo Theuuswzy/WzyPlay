@@ -31,6 +31,7 @@ data class AppEntry(
     val downloadUrl: String = "",
     val repoUrl: String = "",
     val githubRepo: String = "",
+    val releaseKeyword: String = "",
     val packageName: String = "",
     val category: String = "Geral",
     val platform: String = "Android",
@@ -38,6 +39,7 @@ data class AppEntry(
     val sizeBytes: Long = 0L,
     val author: String = "",
     val stars: Int = 0,
+    val downloadCount: Long = 0L,
     val versionCode: Long = 0L,
     val sha256: String = "",
     val source: String = "WzyPlay",
@@ -114,8 +116,102 @@ data class ResolvedRelease(
     val variants: List<ResolvedApk>,
     val isPrerelease: Boolean = false,
     val publishedAt: String = "",
+    val channel: String = if (isPrerelease) "BETA" else "ESTÁVEL",
 ) {
     val preferred: ResolvedApk get() = variants.first()
+}
+
+private val VALID_INSTALLER_EXT = Regex("""\.(?:apk|apks|xapk|apkm)$""", RegexOption.IGNORE_CASE)
+private val NON_INSTALLER_SUFFIX = Regex("""\.(?:sha256|sha512|md5|sig|asc|idsig|txt|json|yml|yaml|xml|zip|tar|gz|exe|msi|dmg|deb|rpm|appimage)$""", RegexOption.IGNORE_CASE)
+
+/**
+ * Garante que apenas instaladores Android reais sejam aceitos, rejeitando arquivos de
+ * assinatura/checksum como `app.apk.sha256`, `app.apk.sig` ou `app.apk.idsig`.
+ */
+fun isInstallablePackageAsset(name: String, url: String = ""): Boolean {
+    val leaf = name.ifBlank { url.substringBefore('?').substringBefore('#').substringAfterLast('/') }.trim()
+    if (leaf.isEmpty()) return false
+    if (NON_INSTALLER_SUFFIX.containsMatchIn(leaf)) return false
+    return VALID_INSTALLER_EXT.containsMatchIn(leaf)
+}
+
+/**
+ * Prioridade inteligente de sabor dentro da mesma arquitetura:
+ * 0 = standard/release/full/universal, 1 = normal, 2 = foss/fdroid/libre, 3 = debug.
+ */
+fun apkFlavorPriority(fileName: String): Int {
+    val lower = fileName.lowercase()
+    val tokens = lower.split(Regex("[^a-z0-9]+")).toSet()
+    return when {
+        "debug" in tokens -> 3
+        tokens.any { it in setOf("fdroid", "foss", "libre") } || "f-droid" in lower -> 2
+        tokens.any { it in setOf("full", "universal", "release", "standard", "stable") } -> 0
+        else -> 1
+    }
+}
+
+private val NIGHTLY_RX = Regex("""(?:^|[^a-z]|(?<=\d))(?:nightly|daily|snapshot)\d*(?:$|[^a-z])""", RegexOption.IGNORE_CASE)
+private val ALPHA_RX = Regex("""(?:^|[^a-z]|(?<=\d))(?:alpha|canary|debug)\d*(?:$|[^a-z])""", RegexOption.IGNORE_CASE)
+private val BETA_RX = Regex("""(?:^|[^a-z]|(?<=\d))(?:beta|preview|prerelease|pre[-._]?release|rc|dev)\d*(?:$|[^a-z])""", RegexOption.IGNORE_CASE)
+
+/**
+ * Classifica uma release nos 4 canais oficiais (ESTÁVEL, BETA, ALPHA, NIGHTLY),
+ * respeitando a flag `prerelease` autoritativa do GitHub quando disponível.
+ */
+fun detectReleaseChannel(
+    fileName: String,
+    tag: String,
+    title: String,
+    prerelease: Boolean,
+    flagAuthoritative: Boolean = true,
+): String {
+    val hay = "$fileName $tag $title"
+    if (flagAuthoritative) {
+        if (!prerelease) return "ESTÁVEL"
+        return when {
+            NIGHTLY_RX.containsMatchIn(hay) -> "NIGHTLY"
+            ALPHA_RX.containsMatchIn(hay) -> "ALPHA"
+            else -> "BETA"
+        }
+    }
+    return when {
+        NIGHTLY_RX.containsMatchIn(hay) -> "NIGHTLY"
+        ALPHA_RX.containsMatchIn(hay) -> "ALPHA"
+        prerelease || BETA_RX.containsMatchIn(hay) -> "BETA"
+        else -> "ESTÁVEL"
+    }
+}
+
+/**
+ * Filtra assets de um repositório multi-app usando `releaseKeyword` (com fallback
+ * relaxado que remove versões antigas coladas no keyword).
+ */
+fun filterAssetsByReleaseKeyword(
+    assets: List<GithubAsset>,
+    releaseKeyword: String,
+    releaseTag: String,
+    releaseName: String,
+): List<GithubAsset> {
+    val kw = releaseKeyword.trim().lowercase()
+    if (kw.isBlank()) return assets
+    val exact = assets.filter {
+        kw in it.name.lowercase() || kw in it.browser_download_url.substringAfterLast('/').lowercase()
+    }
+    if (exact.isNotEmpty()) return exact
+    if (kw in releaseTag.lowercase() || kw in releaseName.lowercase()) return assets
+
+    // Fallback relaxado: remove sufixo de versão antiga (ex: "app-v1.2.3" -> "app")
+    val stem = kw
+        .replace(Regex("""\.(?:apk|apks|xapk|apkm)$"""), "")
+        .replace(Regex("""[-_. ]?v?\d+(?:[._-]\d+)*$"""), "")
+        .trim(' ', '-', '_', '.')
+    if (stem.isNotBlank() && stem != kw) {
+        val relaxed = assets.filter {
+            stem in it.name.lowercase() || stem in it.browser_download_url.substringAfterLast('/').lowercase()
+        }
+        if (relaxed.isNotEmpty()) return relaxed
+    }
+    return emptyList()
 }
 
 fun isApkPrerelease(fileName: String, releaseIsPre: Boolean): Boolean {

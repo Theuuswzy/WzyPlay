@@ -44,13 +44,15 @@ class CatalogRepository(private val context: Context) {
                     .getOrDefault(emptyList())
             }
 
+            val previousCached = remote
             if (remote.isEmpty() || forceRefresh) {
                 for (url in WzyConfig.APPS_URLS) {
                     try {
                         val body = fetchText(url)
                         val parsed = json.decodeFromString<List<AppEntry>>(body)
+                        val mergedWithCarry = carryKnownMetadata(parsed, previousCached)
                         writeAtomic(appsCacheFile, body)
-                        remote = parsed
+                        remote = mergedWithCarry
                         lastError = null
                         break
                     } catch (t: Throwable) {
@@ -172,16 +174,14 @@ class CatalogRepository(private val context: Context) {
             )
         }
 
-        // 2. GitHub Releases
+        // 2. GitHub Releases (com filtro rigoroso de instalador, releaseKeyword e flavorRank)
         val ghSlug = app.githubRepo.trim().ifBlank { extractGithubSlug(app.repoUrl) }
         if (ghSlug.isNotBlank()) {
             runCatching {
                 val body = fetchText("https://api.github.com/repos/$ghSlug/releases/latest")
                 val rel = json.decodeFromString<GithubRelease>(body)
-                val apkAssets = rel.assets.filter {
-                    val lower = it.name.lowercase()
-                    lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".apkm") || lower.endsWith(".xapk")
-                }
+                val validAssets = rel.assets.filter { isInstallablePackageAsset(it.name, it.browser_download_url) }
+                val apkAssets = filterAssetsByReleaseKeyword(validAssets, app.releaseKeyword, rel.tag_name, rel.name)
                 if (apkAssets.isNotEmpty()) {
                     val ver = rel.tag_name.ifBlank { rel.name }
                     val variants = apkAssets
@@ -195,8 +195,11 @@ class CatalogRepository(private val context: Context) {
                                 abiLabel = detectAbiLabel(it.name),
                             )
                         }
-                        .sortedBy { abiPriority(it.abiLabel) }
-                    return@withContext Result.success(ResolvedRelease(ver, rel.body, variants))
+                        .sortedWith(compareBy<ResolvedApk> { abiPriority(it.abiLabel) }.thenBy { apkFlavorPriority(it.fileName) })
+                    val ch = detectReleaseChannel(variants.first().fileName, rel.tag_name, rel.name, rel.prerelease, flagAuthoritative = true)
+                    return@withContext Result.success(
+                        ResolvedRelease(ver, rel.body, variants, isPrerelease = ch != "ESTÁVEL", publishedAt = rel.published_at, channel = ch)
+                    )
                 }
             }
         }
@@ -261,20 +264,22 @@ class CatalogRepository(private val context: Context) {
         if (ghSlug.isNotBlank()) {
             val includePre = LocalPrefs(context).isIncludePrereleases()
             runCatching {
-                val body = fetchText("https://api.github.com/repos/$ghSlug/releases?per_page=10")
+                val body = fetchText("https://api.github.com/repos/$ghSlug/releases?per_page=12")
                 val rels = json.decodeFromString<List<GithubRelease>>(body)
-                val mapped = rels.mapNotNull { rel ->
-                    val apkAssets = rel.assets.filter {
-                        val lower = it.name.lowercase()
-                        lower.endsWith(".apk") || lower.endsWith(".apks") || lower.endsWith(".apkm") || lower.endsWith(".xapk")
-                    }
+                val pkgLower = app.packageName.trim().lowercase()
+                val scopedRels = if (pkgLower.isNotBlank() && rels.any { pkgLower in "${it.tag_name} ${it.name}".lowercase() }) {
+                    rels.filter { pkgLower in "${it.tag_name} ${it.name}".lowercase() }
+                } else rels
+                val mapped = scopedRels.mapNotNull { rel ->
+                    val validAssets = rel.assets.filter { isInstallablePackageAsset(it.name, it.browser_download_url) }
+                    val apkAssets = filterAssetsByReleaseKeyword(validAssets, app.releaseKeyword, rel.tag_name, rel.name)
                     if (apkAssets.isEmpty()) return@mapNotNull null
                     val ver = rel.tag_name.ifBlank { rel.name }
-                    val isPre = rel.prerelease || ver.contains("beta", true) || ver.contains("alpha", true) || ver.contains("rc", true) || ver.contains("nightly", true)
                     val variants = apkAssets.map {
                         ResolvedApk(ver, it.name, it.browser_download_url, it.size, rel.body, detectAbiLabel(it.name))
-                    }.sortedBy { abiPriority(it.abiLabel) }
-                    ResolvedRelease(ver, rel.body, variants, isPrerelease = isPre, publishedAt = rel.published_at)
+                    }.sortedWith(compareBy<ResolvedApk> { abiPriority(it.abiLabel) }.thenBy { apkFlavorPriority(it.fileName) })
+                    val ch = detectReleaseChannel(variants.first().fileName, rel.tag_name, rel.name, rel.prerelease, flagAuthoritative = true)
+                    ResolvedRelease(ver, rel.body, variants, isPrerelease = ch != "ESTÁVEL", publishedAt = rel.published_at, channel = ch)
                 }
                 if (mapped.isNotEmpty()) {
                     val ordered = if (includePre) mapped else mapped.sortedBy { if (it.isPrerelease) 1 else 0 }
@@ -294,6 +299,26 @@ class CatalogRepository(private val context: Context) {
         "ARMv7" -> 2
         "x86_64" -> 3
         else -> 4
+    }
+
+    /**
+     * Preserva versão, tamanho, link de download e contagem conhecidos caso uma atualização
+     * do catálogo chegue temporariamente incompleta para algum aplicativo.
+     */
+    private fun carryKnownMetadata(fresh: List<AppEntry>, previous: List<AppEntry>): List<AppEntry> {
+        if (previous.isEmpty()) return fresh
+        val prevByKey = previous.associateBy { it.id.ifBlank { it.packageName.ifBlank { it.name } } }
+        return fresh.map { item ->
+            val key = item.id.ifBlank { item.packageName.ifBlank { item.name } }
+            val old = prevByKey[key] ?: return@map item
+            item.copy(
+                version = if (item.version.isBlank() || item.version.equals("Latest", true)) old.version else item.version,
+                latestVersion = item.latestVersion.ifBlank { old.latestVersion },
+                downloadUrl = item.downloadUrl.ifBlank { old.downloadUrl },
+                sizeBytes = if (item.sizeBytes > 0L) item.sizeBytes else old.sizeBytes,
+                downloadCount = if (item.downloadCount > 0L) item.downloadCount else old.downloadCount,
+            )
+        }
     }
 
     private fun extractHostSlug(url: String, host: String): String {
