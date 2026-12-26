@@ -261,7 +261,7 @@ class CatalogRepository(private val context: Context) {
         if (ghSlug.isNotBlank()) {
             val includePre = LocalPrefs(context).isIncludePrereleases()
             runCatching {
-                val body = fetchText("https://api.github.com/repos/$ghSlug/releases?per_page=8")
+                val body = fetchText("https://api.github.com/repos/$ghSlug/releases?per_page=10")
                 val rels = json.decodeFromString<List<GithubRelease>>(body)
                 val mapped = rels.mapNotNull { rel ->
                     val apkAssets = rel.assets.filter {
@@ -270,12 +270,16 @@ class CatalogRepository(private val context: Context) {
                     }
                     if (apkAssets.isEmpty()) return@mapNotNull null
                     val ver = rel.tag_name.ifBlank { rel.name }
+                    val isPre = rel.prerelease || ver.contains("beta", true) || ver.contains("alpha", true) || ver.contains("rc", true) || ver.contains("nightly", true)
                     val variants = apkAssets.map {
                         ResolvedApk(ver, it.name, it.browser_download_url, it.size, rel.body, detectAbiLabel(it.name))
                     }.sortedBy { abiPriority(it.abiLabel) }
-                    ResolvedRelease(ver, rel.body, variants)
+                    ResolvedRelease(ver, rel.body, variants, isPrerelease = isPre, publishedAt = rel.published_at)
                 }
-                if (mapped.isNotEmpty()) return@withContext Result.success(if (includePre) mapped else mapped)
+                if (mapped.isNotEmpty()) {
+                    val ordered = if (includePre) mapped else mapped.sortedBy { if (it.isPrerelease) 1 else 0 }
+                    return@withContext Result.success(ordered)
+                }
             }
         }
         resolveRelease(app).map { listOf(it) }

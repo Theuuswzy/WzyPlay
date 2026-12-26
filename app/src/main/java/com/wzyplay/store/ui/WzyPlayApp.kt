@@ -104,7 +104,7 @@ private enum class StoreTab(val label: String) {
     CONFIG("Config"),
 }
 
-private fun formatStars(stars: Int): String = when {
+internal fun formatStars(stars: Int): String = when {
     stars >= 1000 -> "%.1fk".format(stars / 1000.0).replace(".0k", "k")
     stars > 0 -> stars.toString()
     else -> ""
@@ -1293,10 +1293,11 @@ fun WzyPlayApp(
                             it.id != currentApp.id
                     }.take(8)
                 }
-                AppDetailScreen(
+                ExpressiveAppDetailScreen(
                     app = currentApp,
                     relatedApps = related,
                     installedInfo = installed[currentApp.packageName],
+                    activeDownload = combinedDownloads.firstOrNull { it.appId == appKey },
                     isFavorite = favorites.contains(appKey),
                     isUpdateIgnored = ignoredUpdates.contains(appKey),
                     vtApiKey = prefs.getVirusTotalKey(),
@@ -1315,6 +1316,13 @@ fun WzyPlayApp(
                     },
                     onOpenDeveloper = { dev ->
                         if (dev.isNotBlank()) developerFilter = dev
+                    },
+                    onStartBackgroundDownload = { startQuickDownload(it) },
+                    onCancelBackgroundDownload = { id ->
+                        activeJobs[id]?.cancel()
+                        activeJobs.remove(id)
+                        activeDownloads = activeDownloads.filterNot { it.appId == id }
+                        WzyDownloadService.cancel(context, id)
                     },
                     onDownloadRecorded = { rec -> history = prefs.addHistory(rec) },
                     onOpenRelated = { selectedApp = it },
@@ -2859,7 +2867,7 @@ private fun DetailInfoTile(label: String, value: String, modifier: Modifier = Mo
     }
 }
 
-private fun formatReleaseNotes(raw: String): String {
+internal fun formatReleaseNotes(raw: String): String {
     return raw
         .replace(Regex("!\\[[^\\]]*]\\([^)]*\\)"), "")
         .replace(Regex("<[^>]+>"), "")

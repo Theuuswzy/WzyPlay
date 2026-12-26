@@ -64,6 +64,8 @@ data class GithubRelease(
     val tag_name: String = "",
     val name: String = "",
     val body: String = "",
+    val prerelease: Boolean = false,
+    val published_at: String = "",
     val assets: List<GithubAsset> = emptyList(),
 )
 
@@ -110,8 +112,16 @@ data class ResolvedRelease(
     val versionName: String,
     val notes: String,
     val variants: List<ResolvedApk>,
+    val isPrerelease: Boolean = false,
+    val publishedAt: String = "",
 ) {
     val preferred: ResolvedApk get() = variants.first()
+}
+
+fun isApkPrerelease(fileName: String, releaseIsPre: Boolean): Boolean {
+    if (releaseIsPre) return true
+    val lower = fileName.lowercase()
+    return "beta" in lower || "alpha" in lower || "nightly" in lower || "canary" in lower || "debug" in lower || "-rc" in lower
 }
 
 fun detectAbiLabel(fileName: String): String {
@@ -123,6 +133,37 @@ fun detectAbiLabel(fileName: String): String {
         "x86" in lower -> "x86"
         else -> "Universal"
     }
+}
+
+/**
+ * Identifica o nome/sabor específico de cada APK quando um repositório publica
+ * vários apps ou variantes na mesma release (ex: FOSS, TV, YouTube, Music, Huawei, etc.).
+ */
+fun identifyApkFlavor(fileName: String, appName: String = ""): String {
+    val base = fileName
+        .substringBeforeLast('.')
+        .replace(Regex("""(?i)[-_.]?(v?\d+(\.\d+)+[a-z0-9-]*)"""), "")
+        .replace(Regex("""(?i)[-_.]?(arm64-v8a|armeabi-v7a|arm64|aarch64|armv7|v8a|v7a|x86_64|x86|universal|release|signed|unsigned|aligned|apk|app)"""), " ")
+        .replace(Regex("""[-_.]+"""), " ")
+        .trim()
+    val tokens = base.split(Regex("""\s+""")).filter { it.length >= 2 }
+    if (tokens.isEmpty()) return detectAbiLabel(fileName)
+
+    val appWords = appName.lowercase().split(Regex("""\s+""")).filter { it.length >= 3 }.toSet()
+    val distinct = tokens.filterNot { it.lowercase() in appWords }
+    val chosen = (if (distinct.isNotEmpty()) distinct else tokens).take(3).joinToString(" ") { w ->
+        when (w.lowercase()) {
+            "foss" -> "FOSS"
+            "tv" -> "Android TV"
+            "gms", "play", "google" -> "Google Play"
+            "huawei", "hw" -> "Huawei"
+            "noanalytics" -> "Sem Analytics"
+            "fdroid" -> "F-Droid"
+            "beta", "alpha", "nightly", "canary" -> w.uppercase()
+            else -> w.replaceFirstChar { it.uppercase() }
+        }
+    }
+    return chosen.ifBlank { detectAbiLabel(fileName) }
 }
 
 data class InstalledAppInfo(

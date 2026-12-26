@@ -38,11 +38,37 @@ fun buildRecommendedPacks(apps: List<AppEntry>, customPacks: List<CustomAppPack>
             result += AppPackView(cp.id, cp.name, "Seu pacote", Color(0xFF4D1A78), resolved, isCustom = true)
         }
     }
+    val patchers = apps.filter { app ->
+        val h = "${app.name} ${app.author} ${app.repoUrl}".lowercase()
+        h.contains("morphe") || h.contains("revanced") || h.contains("gmscore") || h.contains("microg-re") || h.contains("rvx")
+    }.sortedByDescending { it.stars }.take(6)
+    if (patchers.size >= 2) {
+        result += AppPackView("curated_patchers", "Kit Patchers & MicroG", "Morphe & ReVanced", Color(0xFF5B21B6), patchers)
+    }
+
+    val powerUsers = apps.filter { app ->
+        val n = app.name.lowercase()
+        n.contains("shizuku") || n.contains("lspatch") || n.contains("canta") || n.contains("hail") ||
+            n.contains("rethinkdns") || n.contains("adaway") || n.contains("seal") || n.contains("localsend") || n.contains("sd maid")
+    }.sortedByDescending { it.stars }.take(6)
+    if (powerUsers.size >= 2) {
+        result += AppPackView("curated_power", "Kit Power User (Sem Root)", "Essencial", Color(0xFF1D4ED8), powerUsers)
+    }
+
+    val freeStreaming = apps.filter { app ->
+        val n = app.name.lowercase()
+        n.contains("newpipe") || n.contains("pipepipe") || n.contains("libretube") || n.contains("tubular") ||
+            n.contains("metrolist") || n.contains("outertune") || n.contains("simpmusic") || n.contains("spotube") || n.contains("grayjay")
+    }.sortedByDescending { it.stars }.take(6)
+    if (freeStreaming.size >= 2) {
+        result += AppPackView("curated_streaming", "Kit Streaming & Música Livre", "Sem anúncios", Color(0xFF0F766E), freeStreaming)
+    }
+
     val specs = listOf(
+        Triple("Kit Ports & Jogos", "Mobile Ports", Color(0xFF1A575B)) to listOf("ports", "jogos"),
         Triple("Kit Mídia & Música", "Em alta", Color(0xFF285E1E)) to listOf("mídia", "música"),
         Triple("Kit Privacidade", "Essencial", Color(0xFF1B3F72)) to listOf("privacidade", "internet"),
         Triple("Kit Utilitários", "Popular", Color(0xFF6B1D1B)) to listOf("utilitários", "produtividade"),
-        Triple("Kit Jogos", "Diversão", Color(0xFF1A575B)) to listOf("jogos"),
     )
     specs.forEachIndexed { idx, (meta, cats) ->
         val picked = apps.filter { app -> cats.any { app.category.lowercase().contains(it) } }

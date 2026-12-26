@@ -247,21 +247,21 @@ fun AboutWzyScreen(
                                 ),
                             ),
                     )
-                    // Outer scalloped frame
+                    // Outer scalloped coin frame (12-lobe organic badge)
                     Box(
                         modifier = Modifier
-                            .size(134.dp)
-                            .clip(RoundedCornerShape(42.dp))
+                            .size(144.dp)
+                            .clip(scallopedBadgeShape(lobes = 12, depthFraction = 0.08f))
                             .background(p.surfaceHigh),
                     )
-                    // 3D Flipping Coin
+                    // 3D Flipping Scalloped Coin
                     val showingBack = coinRotation > 90f
                     Surface(
                         color = if (showingBack) Color(0xFFD9F99D) else p.primary,
-                        shape = RoundedCornerShape(34.dp),
+                        shape = scallopedBadgeShape(lobes = 12, depthFraction = 0.08f),
                         shadowElevation = 10.dp,
                         modifier = Modifier
-                            .size(108.dp)
+                            .size(116.dp)
                             .graphicsLayer {
                                 rotationY = coinRotation
                                 cameraDistance = 14f * density
