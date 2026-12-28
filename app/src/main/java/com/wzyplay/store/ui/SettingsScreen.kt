@@ -77,7 +77,6 @@ fun BentoSettingsScreen(
     pillBarStyle: Boolean,
     aiStarEnabled: Boolean,
     showPcTab: Boolean,
-    showTvTab: Boolean,
     showShizukuTab: Boolean,
     showMagiskTab: Boolean,
     adsWatched: Int,
@@ -383,7 +382,6 @@ fun BentoSettingsScreen(
             item {
                 SettingsGroupCard("Abas extras da barra") {
                     ExtraTabToggleRow("PC", "Programas de Windows, macOS e Linux", showPcTab) { onToggleExtraTab("pc") }
-                    ExtraTabToggleRow("TV", "Apps de Android TV e telas grandes", showTvTab) { onToggleExtraTab("tv") }
                     ExtraTabToggleRow("Relay (Shizuku)", "Catálogo de apps Shizuku", showShizukuTab) { onToggleExtraTab("shizuku") }
                     ExtraTabToggleRow("Magisk", "Catálogo de módulos Root/KernelSU", showMagiskTab) { onToggleExtraTab("magisk") }
                 }
