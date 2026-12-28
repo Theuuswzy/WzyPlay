@@ -975,10 +975,12 @@ fun ExpressiveAppDetailScreen(
                                 val apkBeta = remember(v.fileName, currentRelPre) { isApkPrerelease(v.fileName, currentRelPre) }
                                 val stabTag = if (apkBeta) "BETA" else "ESTÁVEL"
                                 val isSelected = selectedVariant?.downloadUrl == v.downloadUrl
-                                val labelText = if (flavor.equals(v.abiLabel, ignoreCase = true)) {
-                                    "${v.abiLabel} • $stabTag • ${ApkInstaller.formatBytes(v.sizeBytes)}"
-                                } else {
-                                    "$flavor (${v.abiLabel}) • $stabTag • ${ApkInstaller.formatBytes(v.sizeBytes)}"
+                                val isRecommended = variants.firstOrNull()?.downloadUrl == v.downloadUrl &&
+                                    isAbiCompatibleWithDevice(v.abiLabel)
+                                val labelText = buildString {
+                                    append(if (flavor.equals(v.abiLabel, ignoreCase = true)) v.abiLabel else "$flavor (${v.abiLabel})")
+                                    append(" • $stabTag • ${ApkInstaller.formatBytes(v.sizeBytes)}")
+                                    if (isRecommended) append(" • RECOMENDADO")
                                 }
                                 FilterChip(
                                     selected = isSelected,
