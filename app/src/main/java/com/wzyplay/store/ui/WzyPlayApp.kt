@@ -512,6 +512,9 @@ fun WzyPlayApp(
                 prefs.clearHistory()
                 history = emptyList()
             },
+            onRedownload = { appId ->
+                apps.firstOrNull { it.id == appId || it.name == appId }?.let { startQuickDownload(it) }
+            },
             onDismiss = { showDownloadsSheet = false },
         )
     }
