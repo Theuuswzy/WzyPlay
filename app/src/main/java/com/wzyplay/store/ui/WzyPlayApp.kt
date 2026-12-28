@@ -88,24 +88,14 @@ import com.wzyplay.store.platform.WzyDownloadService
 import com.wzyplay.store.platform.WzySounds
 import com.wzyplay.store.ui.viewmodel.CatalogViewModel
 import com.wzyplay.store.ui.viewmodel.CatalogViewModelFactory
+import com.wzyplay.store.ui.viewmodel.StoreNavigationViewModel
+import com.wzyplay.store.ui.navigation.StoreTab
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-
-private enum class StoreTab(val label: String) {
-    HOME("Apps"),
-    PC("PC"),
-    TV("TV"),
-    ABOUT("Sobre"),
-    SHIZUKU("Relay"),
-    MAGISK("Magisk"),
-    DISCOVER("Buscar"),
-    UPDATES("Meus"),
-    CONFIG("Config"),
-}
 
 internal fun formatStars(stars: Int): String = when {
     stars >= 1000 -> "%.1fk".format(stars / 1000.0).replace(".0k", "k")
@@ -151,7 +141,8 @@ fun WzyPlayApp(
     val discoverLoading = catalogState.discoverLoading
     val discoverError = catalogState.discoverError
 
-    var activeTab by remember { mutableStateOf(StoreTab.HOME) }
+    val navigationViewModel: StoreNavigationViewModel = viewModel()
+    val activeTab = navigationViewModel.activeTab
     var trackedApps by remember { mutableStateOf(trackedStore.getAll()) }
     var updatingStore by remember { mutableStateOf(false) }
     var storeUpdateProgress by remember { mutableStateOf(0f) }
@@ -404,7 +395,7 @@ fun WzyPlayApp(
             showGuideScreen -> showGuideScreen = false
             activeTab != StoreTab.HOME -> {
                 dockVisible = true
-                activeTab = StoreTab.HOME
+                navigationViewModel.navigate(StoreTab.HOME)
             }
         }
     }
@@ -578,8 +569,8 @@ fun WzyPlayApp(
                 performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = { triggerStoreUpdate(it) },
-                onOpenSearch = { activeTab = StoreTab.DISCOVER },
-                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
                 onUpdateAll = { outdatedList.forEach { startQuickDownload(it) } },
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenReleases = { showReleasesScreen = true },
@@ -587,7 +578,7 @@ fun WzyPlayApp(
                 onOpenPack = { activePackSheet = it },
                 onCreatePack = { showCreatePackSheet = true },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenSubmitApp = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) }
                 },
@@ -619,13 +610,13 @@ fun WzyPlayApp(
                 performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
-                onOpenSearch = { activeTab = StoreTab.DISCOVER },
-                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenReleases = { showReleasesScreen = true },
                 onOpenWrapped = { showWrappedScreen = true },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
                 onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
@@ -654,13 +645,13 @@ fun WzyPlayApp(
                 performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
-                onOpenSearch = { activeTab = StoreTab.DISCOVER },
-                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenReleases = { showReleasesScreen = true },
                 onOpenWrapped = { showWrappedScreen = true },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
                 onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
@@ -685,12 +676,12 @@ fun WzyPlayApp(
                 onOpenReleases = { showReleasesScreen = true },
                 onOpenGuide = { showGuideScreen = true },
                 onOpenGuardian = { showGuardianScreen = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenWrapped = { showWrappedScreen = true },
                 onOpenUrl = { url ->
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 },
-                onBack = { activeTab = StoreTab.HOME },
+                onBack = { navigationViewModel.navigate(StoreTab.HOME) },
             )
             StoreTab.SHIZUKU -> ExpressiveHomeScreen(
                 apps = ExtraCatalogs.shizukuApps,
@@ -711,10 +702,10 @@ fun WzyPlayApp(
                 performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
-                onOpenSearch = { activeTab = StoreTab.DISCOVER },
-                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
                 onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
@@ -741,10 +732,10 @@ fun WzyPlayApp(
                 performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
-                onOpenSearch = { activeTab = StoreTab.DISCOVER },
-                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
                 onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
@@ -894,8 +885,8 @@ fun WzyPlayApp(
                 onOpenGuide = { showGuideScreen = true },
                 onBackupExport = { ProfileBackupManager.exportAndShare(context) },
                 onBackupRestore = { runCatching { backupRestorePicker.launch(arrayOf("*/*")) } },
-                onOpenTracker = { activeTab = StoreTab.UPDATES },
-                onBack = { activeTab = StoreTab.HOME },
+                onOpenTracker = { navigationViewModel.navigate(StoreTab.UPDATES) },
+                onBack = { navigationViewModel.navigate(StoreTab.HOME) },
                 onChangeMaxConcurrent = { limit ->
                     downloadGate.maxConcurrent = limit
                     WzyDownloadService.setMaxConcurrent(limit)
@@ -1020,7 +1011,7 @@ fun WzyPlayApp(
                                 )
                                 .clickable {
                                     WzySounds.tap()
-                                    activeTab = tab
+                                    navigationViewModel.navigate(tab)
                                 },
                         ) {
                             Row(
@@ -1082,15 +1073,15 @@ fun WzyPlayApp(
                 containerColor = p.surface,
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                NavigationBarItem(selected = activeTab == StoreTab.HOME, onClick = { activeTab = StoreTab.HOME }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text("Apps") })
-                NavigationBarItem(selected = activeTab == StoreTab.DISCOVER, onClick = { activeTab = StoreTab.DISCOVER }, icon = { Icon(Icons.Filled.Explore, null) }, label = { Text("Buscar") })
+                NavigationBarItem(selected = activeTab == StoreTab.HOME, onClick = { navigationViewModel.navigate(StoreTab.HOME) }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text("Apps") })
+                NavigationBarItem(selected = activeTab == StoreTab.DISCOVER, onClick = { navigationViewModel.navigate(StoreTab.DISCOVER) }, icon = { Icon(Icons.Filled.Explore, null) }, label = { Text("Buscar") })
                 NavigationBarItem(
                     selected = activeTab == StoreTab.UPDATES,
-                    onClick = { activeTab = StoreTab.UPDATES },
+                    onClick = { navigationViewModel.navigate(StoreTab.UPDATES) },
                     icon = { BadgedBox(badge = { if (updatesCount > 0) Badge { Text(updatesCount.toString()) } }) { Icon(Icons.Filled.Apps, null) } },
                     label = { Text("Meus") },
                 )
-                NavigationBarItem(selected = activeTab == StoreTab.CONFIG, onClick = { activeTab = StoreTab.CONFIG }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Config") })
+                NavigationBarItem(selected = activeTab == StoreTab.CONFIG, onClick = { navigationViewModel.navigate(StoreTab.CONFIG) }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Config") })
             }
         }
 
@@ -1124,7 +1115,7 @@ fun WzyPlayApp(
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenSettings = {
                     showAboutScreen = false
-                    activeTab = StoreTab.CONFIG
+                    navigationViewModel.navigate(StoreTab.CONFIG)
                 },
                 onOpenWrapped = { showWrappedScreen = true },
                 onOpenUrl = { url ->
@@ -1219,13 +1210,13 @@ fun WzyPlayApp(
                 onNavigateAction = { id ->
                     showGuideScreen = false
                     when (id) {
-                        "home" -> activeTab = StoreTab.HOME
+                        "home" -> navigationViewModel.navigate(StoreTab.HOME)
                         "ai" -> showAiScreen = true
                         "downloads" -> showDownloadsSheet = true
                         "releases" -> showReleasesScreen = true
                         "guardian" -> showGuardianScreen = true
                         "sweep" -> showSweepScreen = true
-                        "settings" -> activeTab = StoreTab.CONFIG
+                        "settings" -> navigationViewModel.navigate(StoreTab.CONFIG)
                         "wrapped" -> showWrappedScreen = true
                     }
                 },
