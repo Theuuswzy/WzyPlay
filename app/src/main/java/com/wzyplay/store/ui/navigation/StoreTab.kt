@@ -6,7 +6,6 @@ enum class StoreTab(val label: String) {
     EMULATORS("Emuladores"),
     PORTS("Ports"),
     PC("PC"),
-    TV("TV"),
     ABOUT("Sobre"),
     SHIZUKU("Relay"),
     MAGISK("Magisk"),
