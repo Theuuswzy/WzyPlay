@@ -232,20 +232,23 @@ fun detectAbiLabel(fileName: String): String {
     }
 }
 
-/** Returns true when an APK ABI is supported by the current Android device. */
-fun isAbiCompatibleWithDevice(label: String): Boolean {
+/** Returns true when an APK ABI is supported by the supplied device ABI list. */
+fun isAbiCompatibleWithAbis(label: String, supportedAbis: List<String>): Boolean {
     if (label.equals("Universal", ignoreCase = true)) return true
     val normalized = label.uppercase()
-    return Build.SUPPORTED_ABIS.any { abi ->
-        when {
-            normalized == "ARM64" -> abi.equals("arm64-v8a", true) || abi.equals("aarch64", true)
-            normalized == "ARMV7" -> abi.equals("armeabi-v7a", true) || abi.equals("armeabi", true)
-            normalized == "X86_64" -> abi.equals("x86_64", true)
-            normalized == "X86" -> abi.equals("x86", true)
-            else -> false
-        }
+    val supported = supportedAbis.map { it.lowercase() }.toSet()
+    return when (normalized) {
+        "ARM64" -> "arm64-v8a" in supported || "aarch64" in supported
+        "ARMV7" -> "armeabi-v7a" in supported || "armeabi" in supported
+        "X86_64" -> "x86_64" in supported
+        "X86" -> "x86" in supported
+        else -> false
     }
 }
+
+/** Returns true when an APK ABI is supported by the current Android device. */
+fun isAbiCompatibleWithDevice(label: String): Boolean =
+    isAbiCompatibleWithAbis(label, Build.SUPPORTED_ABIS.toList())
 
 /**
  * Identifica o nome/sabor específico de cada APK quando um repositório publica
