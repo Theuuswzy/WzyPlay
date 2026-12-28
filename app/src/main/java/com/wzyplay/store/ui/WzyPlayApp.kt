@@ -527,9 +527,6 @@ fun WzyPlayApp(
         val androidApps = remember(apps) {
             apps.filter { it.platform.isBlank() || it.platform.equals("Android", ignoreCase = true) }
         }
-        val favoriteCatalog = remember(apps, favorites) {
-            apps.filter { favorites.contains(it.id.ifBlank { it.name }) }
-        }
         val pcCatalog = remember(apps) {
             apps.filter {
                 it.platform.equals("PC", true) ||
@@ -613,7 +610,7 @@ fun WzyPlayApp(
                 onDockVisibleChange = { dockVisible = it },
             )
             StoreTab.WISHLIST -> ExpressiveHomeScreen(
-                apps = favoriteCatalog,
+                apps = androidApps,
                 discoverApps = emptyList(),
                 config = config,
                 storeUpdate = null,
@@ -624,6 +621,7 @@ fun WzyPlayApp(
                 indexError = null,
                 favorites = favorites,
                 customPacks = customPacks,
+                initialFavoritesOnly = true,
                 installed = installed,
                 activeDownloads = combinedDownloads,
                 updatesCount = 0,
