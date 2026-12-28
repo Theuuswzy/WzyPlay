@@ -10,6 +10,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 import java.io.File
+import kotlin.concurrent.thread
 
 enum class SilentInstallMode(val label: String) {
     STANDARD("Instalador padrão"),
@@ -123,18 +124,20 @@ object SilentInstallBridge {
                         unbind()
                         return
                     }
-                    val result = runCatching {
-                        val service = IShizukuInstallService.Stub.asInterface(binder)
-                            ?: error("Serviço de instalação Shizuku indisponível.")
-                        val descriptor = ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY)
-                        val response = service.installApk(descriptor, apkFile.length())
-                        if (!response.startsWith("SUCCESS:")) {
-                            error(response.removePrefix("FAILURE:").trim().ifBlank { "Falha na instalação via Shizuku." })
+                    thread(name = "WzyPlay-ShizukuInstall") {
+                        val result = runCatching {
+                            val service = IShizukuInstallService.Stub.asInterface(binder)
+                                ?: error("Serviço de instalação Shizuku indisponível.")
+                            val descriptor = ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                            val response = service.installApk(descriptor, apkFile.length())
+                            if (!response.startsWith("SUCCESS:")) {
+                                error(response.removePrefix("FAILURE:").trim().ifBlank { "Falha na instalação via Shizuku." })
+                            }
+                            "Instalado silenciosamente via Shizuku."
                         }
-                        "Instalado silenciosamente via Shizuku."
+                        unbind()
+                        if (continuation.isActive) continuation.resumeWith(result)
                     }
-                    unbind()
-                    if (continuation.isActive) continuation.resumeWith(result)
                 }
 
                 override fun onServiceDisconnected(name: ComponentName) {
