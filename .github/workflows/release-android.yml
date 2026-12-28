@@ -35,15 +35,14 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           DATA_TOKEN: ${{ secrets.WZYPLAY_DATA_TOKEN }}
+        shell: bash
         run: |
           set -euo pipefail
-          for name in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD DATA_TOKEN; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Falta o segredo do GitHub Actions: $name (consulte a documentação da publicação)."
-              exit 1
-            fi
-          done
-
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::Configure o segredo ANDROID_KEYSTORE_BASE64."; exit 1; }
+          [ -n "$STORE_PASSWORD" ] || { echo "::error::Configure o segredo ANDROID_KEYSTORE_PASSWORD."; exit 1; }
+          [ -n "$KEY_ALIAS" ] || { echo "::error::Configure o segredo ANDROID_KEY_ALIAS."; exit 1; }
+          [ -n "$KEY_PASSWORD" ] || { echo "::error::Configure o segredo ANDROID_KEY_PASSWORD."; exit 1; }
+          [ -n "$DATA_TOKEN" ] || { echo "::error::Configure WZYPLAY_DATA_TOKEN com acesso de escrita ao WzyPlay-Data."; exit 1; }
       - name: Restore release signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
