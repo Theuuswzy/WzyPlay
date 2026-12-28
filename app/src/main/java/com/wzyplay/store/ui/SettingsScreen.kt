@@ -47,6 +47,7 @@ import com.wzyplay.store.platform.AppIconStyle
 import com.wzyplay.store.platform.CacheSweep
 import com.wzyplay.store.platform.UpdateScheduler
 import com.wzyplay.store.platform.WzySounds
+import rikka.shizuku.Shizuku
 
 private enum class SettingsSubPage { MAIN, VISUAL, NAV_AI, SECURITY }
 
@@ -553,7 +554,22 @@ fun BentoSettingsScreen(
                 var bgCheck by remember { mutableStateOf(prefsLocal.isBgUpdateCheckEnabled()) }
                 var silentInstall by remember { mutableStateOf(prefsLocal.isSilentInstallEnabled()) }
                 var dualBar by remember { mutableStateOf(prefsLocal.isDualBarEnabled()) }
-                val detectedMode = remember { SilentInstallBridge.detectMode(context) }
+                var detectedMode by remember { mutableStateOf(SilentInstallBridge.detectMode(context)) }
+                var shizukuMessage by remember { mutableStateOf<String?>(null) }
+                DisposableEffect(context) {
+                    val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+                        if (requestCode == SilentInstallBridge.SHIZUKU_PERMISSION_REQUEST_CODE) {
+                            detectedMode = SilentInstallBridge.detectMode(context)
+                            shizukuMessage = if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                "WzyPlay autorizado no Shizuku."
+                            } else {
+                                "A autorização do Shizuku foi negada."
+                            }
+                        }
+                    }
+                    Shizuku.addRequestPermissionResultListener(permissionListener)
+                    onDispose { Shizuku.removeRequestPermissionResultListener(permissionListener) }
+                }
                 var glDraft by remember { mutableStateOf(prefsLocal.getGitlabToken()) }
                 var cbDraft by remember { mutableStateOf(prefsLocal.getCodebergToken()) }
                 var multiSaved by remember { mutableStateOf(false) }
@@ -569,11 +585,48 @@ fun BentoSettingsScreen(
                     }
                     ExtraTabToggleRow(
                         "Instalação silenciosa (${detectedMode.label})",
-                        "Usa Root somente quando o acesso UID 0 estiver autorizado. Shizuku ainda não instala em segundo plano; sem Root, abre o instalador Android.",
+                        "Instala APKs em segundo plano com Root autorizado ou Shizuku autorizado. Sem privilégio, abre o instalador Android.",
                         silentInstall,
                     ) {
                         silentInstall = !silentInstall
                         prefsLocal.setSilentInstallEnabled(silentInstall)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Integração Shizuku", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(
+                                shizukuMessage ?: when (detectedMode) {
+                                    SilentInstallMode.SHIZUKU -> "Conectado e autorizado para instalar APKs."
+                                    SilentInstallMode.SHIZUKU_PENDING -> "Abra o Shizuku, inicie o serviço e autorize o WzyPlay."
+                                    SilentInstallMode.ROOT -> "Root autorizado. Shizuku é opcional."
+                                    else -> "Instalação silenciosa disponível após configurar Root ou Shizuku."
+                                },
+                                color = p.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                shizukuMessage = null
+                                if (!SilentInstallBridge.isShizukuInstalled(context)) {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://shizuku.rikka.app/")))
+                                    }.onFailure { shizukuMessage = "Não foi possível abrir o site do Shizuku." }
+                                } else {
+                                    SilentInstallBridge.requestShizukuPermission()
+                                        .onFailure { shizukuMessage = it.message }
+                                    detectedMode = SilentInstallBridge.detectMode(context)
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(if (SilentInstallBridge.isShizukuInstalled(context)) "Autorizar" else "Obter Shizuku")
+                        }
                     }
                     ExtraTabToggleRow(
                         "Segunda barra na pílula (Barra dupla)",
