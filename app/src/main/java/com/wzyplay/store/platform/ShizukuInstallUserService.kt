@@ -10,6 +10,10 @@ import androidx.annotation.Keep
 @Keep
 class ShizukuInstallUserService : IShizukuInstallService.Stub() {
 
+    override fun destroy() {
+        kotlin.system.exitProcess(0)
+    }
+
     override fun installApk(apk: ParcelFileDescriptor, sizeBytes: Long): String {
         if (sizeBytes <= 0L) return "FAILURE: arquivo APK vazio ou inválido"
 
