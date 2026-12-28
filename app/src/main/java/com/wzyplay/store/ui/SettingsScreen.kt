@@ -571,7 +571,7 @@ fun BentoSettingsScreen(
                     }
                     ExtraTabToggleRow(
                         "Instalação silenciosa (${detectedMode.label})",
-                        "Usa Root/Shizuku quando disponível (fallback automático para instalador padrão)",
+                        "Instala em segundo plano somente com Root autorizado; sem isso, abre o instalador do Android.",
                         silentInstall,
                     ) {
                         silentInstall = !silentInstall
