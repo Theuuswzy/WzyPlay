@@ -10,17 +10,14 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipInputStream
 
-data class PortPackResult(
-    val filesExtracted: Int,
-    val bytesWritten: Long,
-    val destinationPath: String,
-)
+data class PortPackResult(val filesExtracted: Int, val bytesWritten: Long, val destinationPath: String)
 
-/**
- * Assistente de instalação de pacotes de dados (.zip / .obb / arquivos de jogo)
- * para a seção Ports & Jogos do WzyPlay.
- */
+/** Imports game data packs with Zip Slip and decompression-bomb protections. */
 object PortDataHelper {
+    private const val MAX_ARCHIVE_ENTRIES = 5_000
+    private const val MAX_ENTRY_BYTES = 256L * 1024L * 1024L
+    private const val MAX_TOTAL_BYTES = 1024L * 1024L * 1024L
+    private const val BUFFER_SIZE = 16 * 1024
 
     fun isPortOrGame(category: String, name: String): Boolean {
         val c = category.lowercase()
@@ -34,14 +31,14 @@ object PortDataHelper {
 
     fun getTargetFolder(context: Context, gameName: String, packageName: String): File {
         val safeName = gameName.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(36).ifBlank { "Port" }
-        val docsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-        val preferred = File(docsDir, "WzyPlayPorts/$safeName")
-        return if (preferred.exists() || preferred.mkdirs()) {
-            preferred
-        } else {
-            val fallback = File(context.getExternalFilesDir(null) ?: context.filesDir, "Ports/$safeName")
-            fallback.mkdirs()
-            fallback
+        val preferred = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
+            "WzyPlayPorts/$safeName",
+        )
+        return if ((preferred.exists() && preferred.isDirectory) || preferred.mkdirs()) preferred else {
+            File(context.getExternalFilesDir(null) ?: context.filesDir, "Ports/$safeName").apply {
+                check((exists() && isDirectory) || mkdirs()) { "Não foi possível criar a pasta de destino." }
+            }
         }
     }
 
@@ -61,72 +58,104 @@ object PortDataHelper {
     }
 
     private fun resolveDisplayName(context: Context, uri: Uri): String {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) return c.getString(idx).orEmpty()
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) return cursor.getString(index).orEmpty()
             }
         }
         return uri.lastPathSegment?.substringAfterLast('/') ?: "dados_port.bin"
     }
 
-    suspend fun importDataPack(
-        context: Context,
-        uri: Uri,
-        gameName: String,
-        packageName: String,
-    ): Result<PortPackResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val fileName = resolveDisplayName(context, uri)
-            val destDir = getTargetFolder(context, gameName, packageName)
-            val canonicalDest = destDir.canonicalPath
-            var count = 0
-            var totalBytes = 0L
-
-            if (fileName.endsWith(".zip", ignoreCase = true)) {
-                context.contentResolver.openInputStream(uri)?.use { raw ->
-                    ZipInputStream(raw.buffered()).use { zis ->
-                        val buf = ByteArray(16 * 1024)
-                        while (true) {
-                            val entry = zis.nextEntry ?: break
-                            val outFile = File(destDir, entry.name)
-                            if (!outFile.canonicalPath.startsWith(canonicalDest)) {
-                                zis.closeEntry()
-                                continue
-                            }
-                            if (entry.isDirectory) {
-                                outFile.mkdirs()
-                            } else {
-                                outFile.parentFile?.mkdirs()
-                                FileOutputStream(outFile).use { fos ->
-                                    while (true) {
-                                        val r = zis.read(buf)
-                                        if (r <= 0) break
-                                        fos.write(buf, 0, r)
-                                        totalBytes += r
-                                    }
-                                }
-                                count++
-                            }
-                            zis.closeEntry()
-                        }
-                    }
-                } ?: error("Não foi possível abrir o arquivo selecionado.")
-            } else {
-                val outFile = File(destDir, fileName)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        totalBytes = input.copyTo(output)
-                        count = 1
-                    }
-                } ?: error("Não foi possível ler o arquivo selecionado.")
-            }
-
-            PortPackResult(
-                filesExtracted = count,
-                bytesWritten = totalBytes,
-                destinationPath = destDir.absolutePath,
-            )
-        }
+    /** Returns a normalized relative path, rejecting absolute paths and traversal segments. */
+    internal fun safeArchivePath(entryName: String): String? {
+        val normalized = entryName.replace('\\', '/')
+        if (normalized.isBlank() || normalized.startsWith('/') ||
+            Regex("^[A-Za-z]:").containsMatchIn(normalized)
+        ) return null
+        val parts = normalized.split('/')
+        if (parts.any { it == ".." || it == "." || it.isBlank() }) return null
+        return parts.joinToString(File.separator)
     }
+
+    private fun isInside(parent: File, child: File): Boolean {
+        val root = parent.canonicalFile
+        val candidate = child.canonicalFile
+        return candidate == root || candidate.path.startsWith(root.path + File.separator)
+    }
+
+    suspend fun importDataPack(context: Context, uri: Uri, gameName: String, packageName: String): Result<PortPackResult> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val displayName = resolveDisplayName(context, uri)
+                val destination = getTargetFolder(context, gameName, packageName).canonicalFile
+                check(destination.isDirectory) { "A pasta de destino não está disponível." }
+                var extractedFiles = 0
+                var totalBytes = 0L
+
+                if (displayName.endsWith(".zip", ignoreCase = true)) {
+                    context.contentResolver.openInputStream(uri)?.use { raw ->
+                        ZipInputStream(raw.buffered()).use { zip ->
+                            val buffer = ByteArray(BUFFER_SIZE)
+                            var entries = 0
+                            while (true) {
+                                val entry = zip.nextEntry ?: break
+                                entries++
+                                check(entries <= MAX_ARCHIVE_ENTRIES) { "O pacote contém arquivos demais." }
+                                val relative = safeArchivePath(entry.name)
+                                    ?: error("O pacote contém um caminho inválido: ${entry.name}")
+                                val output = File(destination, relative)
+                                check(isInside(destination, output)) { "O pacote tentou acessar uma pasta externa." }
+
+                                if (entry.isDirectory) {
+                                    check((output.exists() && output.isDirectory) || output.mkdirs()) {
+                                        "Não foi possível criar uma pasta do pacote."
+                                    }
+                                } else {
+                                    output.parentFile?.let { parent ->
+                                        check((parent.exists() && parent.isDirectory) || parent.mkdirs()) {
+                                            "Não foi possível preparar a pasta do arquivo."
+                                        }
+                                    }
+                                    var entryBytes = 0L
+                                    FileOutputStream(output).use { stream ->
+                                        while (true) {
+                                            val read = zip.read(buffer)
+                                            if (read < 0) break
+                                            entryBytes += read
+                                            totalBytes += read
+                                            check(entryBytes <= MAX_ENTRY_BYTES && totalBytes <= MAX_TOTAL_BYTES) {
+                                                "O pacote excede o limite seguro de extração."
+                                            }
+                                            stream.write(buffer, 0, read)
+                                        }
+                                    }
+                                    extractedFiles++
+                                }
+                                zip.closeEntry()
+                            }
+                        }
+                    } ?: error("Não foi possível abrir o arquivo selecionado.")
+                } else {
+                    val safeName = displayName.replace('\\', '/').substringAfterLast('/')
+                        .replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).ifBlank { "dados_port.bin" }
+                    val output = File(destination, safeName)
+                    check(isInside(destination, output)) { "Nome de arquivo inválido." }
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(output).use { stream ->
+                            val buffer = ByteArray(BUFFER_SIZE)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                totalBytes += read
+                                check(totalBytes <= MAX_TOTAL_BYTES) { "O arquivo excede o limite seguro de importação." }
+                                stream.write(buffer, 0, read)
+                            }
+                        }
+                        extractedFiles = 1
+                    } ?: error("Não foi possível ler o arquivo selecionado.")
+                }
+                PortPackResult(extractedFiles, totalBytes, destination.absolutePath)
+            }
+        }
 }
