@@ -184,8 +184,8 @@ class CatalogRepository(private val context: Context) {
                 val apkAssets = filterAssetsByReleaseKeyword(validAssets, app.releaseKeyword, rel.tag_name, rel.name)
                 if (apkAssets.isNotEmpty()) {
                     val ver = rel.tag_name.ifBlank { rel.name }
-                    val variants = apkAssets
-                        .map {
+                    val variants = sortVariantsForAbis(
+                        apkAssets.map {
                             ResolvedApk(
                                 versionName = ver,
                                 fileName = it.name,
@@ -194,8 +194,9 @@ class CatalogRepository(private val context: Context) {
                                 notes = rel.body,
                                 abiLabel = detectAbiLabel(it.name),
                             )
-                        }
-                        .sortedWith(compareBy<ResolvedApk> { abiPriority(it.abiLabel) }.thenBy { apkFlavorPriority(it.fileName) })
+                        },
+                        Build.SUPPORTED_ABIS.toList(),
+                    )
                     val ch = detectReleaseChannel(variants.first().fileName, rel.tag_name, rel.name, rel.prerelease, flagAuthoritative = true)
                     return@withContext Result.success(
                         ResolvedRelease(ver, rel.body, variants, isPrerelease = ch != "ESTÁVEL", publishedAt = rel.published_at, channel = ch)
@@ -275,9 +276,12 @@ class CatalogRepository(private val context: Context) {
                     val apkAssets = filterAssetsByReleaseKeyword(validAssets, app.releaseKeyword, rel.tag_name, rel.name)
                     if (apkAssets.isEmpty()) return@mapNotNull null
                     val ver = rel.tag_name.ifBlank { rel.name }
-                    val variants = apkAssets.map {
-                        ResolvedApk(ver, it.name, it.browser_download_url, it.size, rel.body, detectAbiLabel(it.name))
-                    }.sortedWith(compareBy<ResolvedApk> { abiPriority(it.abiLabel) }.thenBy { apkFlavorPriority(it.fileName) })
+                    val variants = sortVariantsForAbis(
+                        apkAssets.map {
+                            ResolvedApk(ver, it.name, it.browser_download_url, it.size, rel.body, detectAbiLabel(it.name))
+                        },
+                        Build.SUPPORTED_ABIS.toList(),
+                    )
                     val ch = detectReleaseChannel(variants.first().fileName, rel.tag_name, rel.name, rel.prerelease, flagAuthoritative = true)
                     ResolvedRelease(ver, rel.body, variants, isPrerelease = ch != "ESTÁVEL", publishedAt = rel.published_at, channel = ch)
                 }
@@ -293,18 +297,8 @@ class CatalogRepository(private val context: Context) {
     suspend fun resolveLatestApk(app: AppEntry): Result<ResolvedApk> =
         resolveRelease(app).map { it.preferred }
 
-    private fun abiPriority(label: String): Int {
-        if (label.equals("Universal", ignoreCase = true)) return 50
-        val wanted = when (label.uppercase()) {
-            "ARM64" -> setOf("arm64-v8a", "aarch64")
-            "ARMV7" -> setOf("armeabi-v7a", "armeabi")
-            "X86_64" -> setOf("x86_64")
-            "X86" -> setOf("x86")
-            else -> emptySet()
-        }
-        val deviceOrder = Build.SUPPORTED_ABIS.indexOfFirst { it.lowercase() in wanted }
-        return if (deviceOrder >= 0) deviceOrder else 100
-    }
+    private fun abiPriority(label: String): Int =
+        abiPriorityForAbis(label, Build.SUPPORTED_ABIS.toList())
 
     /**
      * Preserva versão, tamanho, link de download e contagem conhecidos caso uma atualização

@@ -15,6 +15,17 @@ data class DownloadRecord(
     val timestampMs: Long,
 )
 
+/** Moves the new record to the top, removing an older entry for the same app + file, capped at [limit]. */
+fun mergeDownloadHistory(existing: List<DownloadRecord>, record: DownloadRecord, limit: Int = 30): List<DownloadRecord> =
+    (listOf(record) + existing.filterNot { it.appId == record.appId && it.fileName == record.fileName }).take(limit)
+
+/** True when an identical download (same app, file and checksum) was recorded within [windowMs]. */
+fun isDuplicateDownloadRecord(existing: List<DownloadRecord>, record: DownloadRecord, windowMs: Long = 10_000L): Boolean =
+    existing.any {
+        it.appId == record.appId && it.fileName == record.fileName && it.sha256 == record.sha256 &&
+            kotlin.math.abs(it.timestampMs - record.timestampMs) <= windowMs
+    }
+
 enum class ThemeMode(val label: String) {
     SYSTEM("Sistema"),
     LIGHT("Claro"),
@@ -265,16 +276,33 @@ class LocalPrefs(context: Context) {
     }
 
     fun addHistory(record: DownloadRecord): List<DownloadRecord> {
-        val updated = (listOf(record) + getHistory().filterNot {
-            it.appId == record.appId && it.fileName == record.fileName
-        }).take(30)
-        prefs.edit().putString(KEY_HISTORY, json.encodeToString(updated)).apply()
+        val current = getHistory()
+        // Guard against the same completed download being recorded twice (UI + background service).
+        if (isDuplicateDownloadRecord(current, record)) return current
+        val updated = mergeDownloadHistory(current, record)
+        val counts = getAppDownloadCounts().toMutableMap()
+        counts[record.appId] = (counts[record.appId] ?: 0) + 1
+        prefs.edit()
+            .putString(KEY_HISTORY, json.encodeToString(updated))
+            .putInt(KEY_TOTAL_DOWNLOADS, getTotalDownloads() + 1)
+            .putString(KEY_APP_DOWNLOAD_COUNTS, json.encodeToString(counts))
+            .apply()
         return updated
+    }
+
+    /** Lifetime completed downloads. The visible history is capped, so it cannot be used as a counter. */
+    fun getTotalDownloads(): Int = maxOf(prefs.getInt(KEY_TOTAL_DOWNLOADS, 0), getHistory().size)
+
+    fun getAppDownloadCounts(): Map<String, Int> {
+        val raw = prefs.getString(KEY_APP_DOWNLOAD_COUNTS, null) ?: return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, Int>>(raw) }.getOrDefault(emptyMap())
     }
 
     private companion object {
         const val KEY_FAVORITES = "favorites"
         const val KEY_HISTORY = "download_history"
+        const val KEY_TOTAL_DOWNLOADS = "total_downloads"
+        const val KEY_APP_DOWNLOAD_COUNTS = "app_download_counts"
         const val KEY_THEME = "theme_mode"
         const val KEY_ACCENT = "accent_preset"
         const val KEY_VT_KEY = "virustotal_key"

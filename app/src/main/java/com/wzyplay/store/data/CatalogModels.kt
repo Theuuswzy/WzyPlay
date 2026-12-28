@@ -251,6 +251,30 @@ fun isAbiCompatibleWithDevice(label: String): Boolean =
     isAbiCompatibleWithAbis(label, Build.SUPPORTED_ABIS.toList())
 
 /**
+ * Ranks APK variants for a device ABI list:
+ * 0..N = exact device ABI match in preference order, 50 = Universal, 100 = incompatible ABI.
+ */
+fun abiPriorityForAbis(label: String, supportedAbis: List<String>): Int {
+    if (label.equals("Universal", ignoreCase = true)) return 50
+    val wanted = when (label.uppercase()) {
+        "ARM64" -> setOf("arm64-v8a", "aarch64")
+        "ARMV7" -> setOf("armeabi-v7a", "armeabi")
+        "X86_64" -> setOf("x86_64")
+        "X86" -> setOf("x86")
+        else -> emptySet()
+    }
+    val deviceOrder = supportedAbis.indexOfFirst { it.lowercase() in wanted }
+    return if (deviceOrder >= 0) deviceOrder else 100
+}
+
+/** Sorts APK variants by device ABI compatibility first, then release flavor priority. */
+fun sortVariantsForAbis(variants: List<ResolvedApk>, supportedAbis: List<String>): List<ResolvedApk> =
+    variants.sortedWith(
+        compareBy<ResolvedApk> { abiPriorityForAbis(it.abiLabel, supportedAbis) }
+            .thenBy { apkFlavorPriority(it.fileName) },
+    )
+
+/**
  * Identifica o nome/sabor específico de cada APK quando um repositório publica
  * vários apps ou variantes na mesma release (ex: FOSS, TV, YouTube, Music, Huawei, etc.).
  */
