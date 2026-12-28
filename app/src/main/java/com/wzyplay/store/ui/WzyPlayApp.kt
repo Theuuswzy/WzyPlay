@@ -326,6 +326,13 @@ fun WzyPlayApp(
         loadDiscovery("", "Todos")
     }
 
+    // Som curto e discreto ao trocar de aba; respeita o controle de efeitos sonoros.
+    var previousTabForSound by remember { mutableStateOf(activeTab) }
+    LaunchedEffect(activeTab) {
+        if (previousTabForSound != activeTab) WzySounds.pop()
+        previousTabForSound = activeTab
+    }
+
     val updatesCount = remember(apps, installed, latestVersions) {
         apps.count { app ->
             val inst = installed[app.packageName] ?: return@count false
@@ -341,7 +348,12 @@ fun WzyPlayApp(
     // Keep last opened app so exit slide animation renders cleanly
     var lastSelectedApp by remember { mutableStateOf<AppEntry?>(null) }
     LaunchedEffect(selectedApp) {
-        if (selectedApp != null) lastSelectedApp = selectedApp
+        if (selectedApp != null) {
+            lastSelectedApp = selectedApp
+            WzySounds.pop()
+        } else if (lastSelectedApp != null) {
+            WzySounds.pop()
+        }
     }
 
     // Real-time package install/uninstall detection
