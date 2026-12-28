@@ -10,7 +10,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 import java.io.File
-import kotlin.coroutines.resume
 
 enum class SilentInstallMode(val label: String) {
     STANDARD("Instalador padrão"),
