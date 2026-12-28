@@ -25,7 +25,7 @@ enum class SilentInstallMode(val label: String) {
  */
 object SilentInstallBridge {
     private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
-    private const val SHIZUKU_PERMISSION_REQUEST = 7301
+    const val SHIZUKU_PERMISSION_REQUEST_CODE = 7301
 
     fun isShizukuInstalled(context: Context): Boolean = runCatching {
         context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
@@ -47,7 +47,7 @@ object SilentInstallBridge {
         check(isShizukuBinderAvailable()) {
             "Abra o Shizuku e inicie o serviço antes de autorizar o WzyPlay."
         }
-        if (!hasShizukuPermission()) Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST)
+        if (!hasShizukuPermission()) Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
     }
 
     fun hasRootBinary(): Boolean = runCatching {
@@ -135,12 +135,12 @@ object SilentInstallBridge {
                         "Instalado silenciosamente via Shizuku."
                     }
                     unbind()
-                    if (continuation.isActive) continuation.resume(result)
+                    if (continuation.isActive) continuation.resumeWith(result)
                 }
 
                 override fun onServiceDisconnected(name: ComponentName) {
                     if (continuation.isActive) {
-                        continuation.resume(Result.failure(IllegalStateException("A conexão com o serviço Shizuku foi encerrada.")))
+                        continuation.resumeWith(Result.failure(IllegalStateException("A conexão com o serviço Shizuku foi encerrada.")))
                     }
                 }
             }
@@ -149,7 +149,7 @@ object SilentInstallBridge {
             runCatching { Shizuku.bindUserService(args, connection) }
                 .onFailure {
                     unbind()
-                    if (continuation.isActive) continuation.resume(Result.failure(it))
+                    if (continuation.isActive) continuation.resumeWith(Result.failure(it))
                 }
         }
 
