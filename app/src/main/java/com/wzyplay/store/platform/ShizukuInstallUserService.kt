@@ -2,7 +2,6 @@ package com.wzyplay.store.platform
 
 import android.os.ParcelFileDescriptor
 import androidx.annotation.Keep
-import java.io.ByteArrayOutputStream
 
 /**
  * Shizuku user service. The Binder process runs with the privileges granted by
