@@ -293,12 +293,17 @@ class CatalogRepository(private val context: Context) {
     suspend fun resolveLatestApk(app: AppEntry): Result<ResolvedApk> =
         resolveRelease(app).map { it.preferred }
 
-    private fun abiPriority(label: String): Int = when (label) {
-        "ARM64" -> 0
-        "Universal" -> 1
-        "ARMv7" -> 2
-        "x86_64" -> 3
-        else -> 4
+    private fun abiPriority(label: String): Int {
+        if (label.equals("Universal", ignoreCase = true)) return 50
+        val wanted = when (label.uppercase()) {
+            "ARM64" -> setOf("arm64-v8a", "aarch64")
+            "ARMV7" -> setOf("armeabi-v7a", "armeabi")
+            "X86_64" -> setOf("x86_64")
+            "X86" -> setOf("x86")
+            else -> emptySet()
+        }
+        val deviceOrder = Build.SUPPORTED_ABIS.indexOfFirst { it.lowercase() in wanted }
+        return if (deviceOrder >= 0) deviceOrder else 100
     }
 
     /**
