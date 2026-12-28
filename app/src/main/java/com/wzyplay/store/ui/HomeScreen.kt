@@ -121,6 +121,7 @@ fun ExpressiveHomeScreen(
     firstUpdateApp: AppEntry? = null,
     searchHint: String = "Buscar aplicativos...",
     showOsFilters: Boolean = false,
+    showPortFilters: Boolean = false,
     compactMode: Boolean,
     modernLayout: Boolean,
     performanceMode: Boolean,
@@ -147,23 +148,29 @@ fun ExpressiveHomeScreen(
     val p = LocalWzyPalette.current
     var selectedCategory by remember { mutableStateOf("Início") }
     var selectedOs by remember { mutableStateOf("Todos os sistemas") }
+    var selectedPortPlatform by remember { mutableStateOf("Android") }
     var onlyFavorites by remember { mutableStateOf(false) }
     var onlyInstalled by remember { mutableStateOf(false) }
     var sortOption by remember { mutableStateOf(SortOption.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
     var visibleLimit by remember(selectedCategory, selectedOs, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
 
-    val visibleCatalog = remember(apps, hiddenApps) {
-        if (hiddenApps.isEmpty()) apps else apps.filterNot { hiddenApps.contains(it.id.ifBlank { it.name }) }
+    val visibleCatalog = remember(apps, hiddenApps, showPortFilters, selectedPortPlatform) {
+        val visible = if (hiddenApps.isEmpty()) apps else apps.filterNot { hiddenApps.contains(it.id.ifBlank { it.name }) }
+        if (!showPortFilters) visible else visible.filter {
+            it.category.equals(if (selectedPortPlatform == "Android") "Ports Android" else "Ports PC", ignoreCase = true)
+        }
     }
 
-    val categories = remember(visibleCatalog) {
-        val raw = visibleCatalog.map { it.category.ifBlank { "Utilitários" } }.distinct().sorted()
-        val hasPorts = raw.any { it.equals("Ports & Jogos", ignoreCase = true) }
-        buildList {
-            add("Início")
-            if (hasPorts) add("Ports & Jogos")
-            addAll(raw.filterNot { it.equals("Ports & Jogos", ignoreCase = true) })
+    LaunchedEffect(showPortFilters, selectedPortPlatform) {
+        if (showPortFilters) selectedCategory = "Início"
+    }
+
+    val categories = remember(visibleCatalog, showPortFilters) {
+        if (showPortFilters) listOf("Início") else {
+            visibleCatalog.map { it.category.ifBlank { "Utilitários" } }.distinct().sorted()
+                .filterNot { it.equals("Ports & Jogos", ignoreCase = true) }
+                .let { listOf("Início") + it }
         }
     }
 
@@ -192,28 +199,28 @@ fun ExpressiveHomeScreen(
         }
     }
 
-    val featured = remember(apps) { apps.filter { it.featured }.ifEmpty { apps.take(5) }.take(5) }
-    val recommended = remember(apps) { apps.take(14) }
-    val catCounts = remember(apps) {
-        apps.groupingBy { it.category.ifBlank { "Utilitários" } }
+    val featured = remember(visibleCatalog) { visibleCatalog.filter { it.featured }.ifEmpty { visibleCatalog.take(5) }.take(5) }
+    val recommended = remember(visibleCatalog) { visibleCatalog.take(14) }
+    val catCounts = remember(visibleCatalog) {
+        visibleCatalog.groupingBy { it.category.ifBlank { "Utilitários" } }
             .eachCount()
             .entries
             .sortedByDescending { it.value }
             .take(10)
     }
-    val topShelves = remember(apps, catCounts) {
+    val topShelves = remember(visibleCatalog, catCounts) {
         catCounts.take(6).mapNotNull { entry ->
-            val list = apps.filter { it.category.equals(entry.key, ignoreCase = true) }
+            val list = visibleCatalog.filter { it.category.equals(entry.key, ignoreCase = true) }
                 .sortedByDescending { it.stars }
                 .take(12)
             if (list.size >= 3) entry.key to list else null
         }
     }
-    val mostPopular = remember(apps) {
-        apps.filter { it.stars > 0 }.sortedByDescending { it.stars }.take(12)
+    val mostPopular = remember(visibleCatalog) {
+        visibleCatalog.filter { it.stars > 0 }.sortedByDescending { it.stars }.take(12)
     }
-    val hiddenGems = remember(apps) {
-        apps.filter { it.stars in 1..250 && it.downloadUrl.isNotBlank() }
+    val hiddenGems = remember(visibleCatalog) {
+        visibleCatalog.filter { it.stars in 1..250 && it.downloadUrl.isNotBlank() }
             .sortedBy { it.stars }
             .take(9)
     }
@@ -358,6 +365,40 @@ fun ExpressiveHomeScreen(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text("W", color = p.primary, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+
+        if (showPortFilters) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Tipo de port", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        listOf("Android", "PC").forEach { platform ->
+                            val selected = selectedPortPlatform == platform
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    WzySounds.tap()
+                                    selectedPortPlatform = platform
+                                },
+                                label = { Text("Ports para $platform") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (platform == "Android") Icons.Filled.Android else Icons.Filled.Computer,
+                                        contentDescription = null,
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
