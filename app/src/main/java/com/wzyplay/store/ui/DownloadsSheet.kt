@@ -18,6 +18,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wzyplay.store.data.DownloadRecord
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class ActiveDownload(
     val appId: String,
@@ -34,6 +37,7 @@ fun DownloadsBottomSheet(
     updatesCount: Int,
     onCancel: (String) -> Unit,
     onClearHistory: () -> Unit,
+    onRedownload: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val p = LocalWzyPalette.current
@@ -128,7 +132,17 @@ fun DownloadsBottomSheet(
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("${rec.appName} (${rec.versionName})", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 Text(rec.fileName, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("SHA-256: ${rec.sha256.take(18)}...", color = p.primary, fontSize = 11.sp)
+                                Text(
+                                    SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale("pt", "BR")).format(Date(rec.timestampMs)),
+                                    color = p.muted,
+                                    fontSize = 11.sp,
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("SHA-256: ${rec.sha256.take(18)}...", color = p.primary, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { onRedownload(rec.appId) }) {
+                                        Text("Baixar novamente", fontSize = 11.sp)
+                                    }
+                                }
                             }
                         }
                     }
