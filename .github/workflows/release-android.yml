@@ -26,7 +26,7 @@ jobs:
           java-version: "21"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Validate required release secrets
         env:
@@ -60,7 +60,7 @@ jobs:
           EOF
 
       - name: Validate Gradle wrapper
-        uses: gradle/actions/wrapper-validation@v4
+        uses: gradle/actions/wrapper-validation@v6
 
       - name: Run unit tests and Android lint
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug
