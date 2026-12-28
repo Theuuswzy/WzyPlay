@@ -87,6 +87,7 @@ class WzyDownloadService : Service() {
         queueStore.put(PendingDownload(appId, appName, versionName, url, fileName, wifiOnly))
         updateList { it.filterNot { d -> d.appId == appId } + ActiveDownload(appId, appName, fileName, 0f, "Na fila") }
 
+        var lastPersistedProgress = -1f
         val job = serviceScope.launch {
             gate.runQueued(
                 onQueued = {
@@ -102,7 +103,12 @@ class WzyDownloadService : Service() {
                     wifiOnly = wifiOnly,
                     onProgress = { prog ->
                         updateItem(appId) { it.copy(progress = prog, status = "Baixando") }
-                        runCatching { queueStore.put(PendingDownload(appId, appName, versionName, url, fileName, wifiOnly, "Baixando", prog)) }
+                        if (prog >= 1f || prog - lastPersistedProgress >= 0.05f) {
+                            runCatching {
+                                queueStore.put(PendingDownload(appId, appName, versionName, url, fileName, wifiOnly, "Baixando", prog))
+                            }
+                            lastPersistedProgress = prog
+                        }
                         val pct = (prog.coerceIn(0f, 1f) * 100).toInt()
                         val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                         runCatching { mgr.notify(FG_ID, buildForegroundNotification("Baixando $appName ($pct%)", pct)) }
