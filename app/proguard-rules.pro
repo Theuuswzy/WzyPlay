@@ -22,3 +22,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
 -dontwarn org.bouncycastle.**
+
+# Shizuku user service is instantiated by the Shizuku server.
+-keep class com.wzyplay.store.platform.ShizukuInstallUserService { *; }
+-keep interface com.wzyplay.store.platform.IShizukuInstallService { *; }

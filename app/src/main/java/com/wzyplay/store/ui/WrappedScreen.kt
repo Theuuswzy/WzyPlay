@@ -9,6 +9,11 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -122,6 +127,8 @@ private fun shareWrappedCard(
 fun WrappedScreen(
     apps: List<AppEntry>,
     history: List<DownloadRecord>,
+    totalDownloads: Int = history.size,
+    appDownloadCounts: Map<String, Int> = emptyMap(),
     favorites: Set<String>,
     installed: Map<String, InstalledAppInfo>,
     adsWatched: Int,
@@ -131,6 +138,8 @@ fun WrappedScreen(
     val p = LocalWzyPalette.current
     val context = LocalContext.current
     var shareMsg by remember { mutableStateOf<String?>(null) }
+    var storyVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { storyVisible = true }
 
     val topCategory = remember(apps, favorites, installed, history) {
         val favApps = apps.filter { favorites.contains(it.id.ifBlank { it.name }) || installed.containsKey(it.packageName) }
@@ -138,6 +147,16 @@ fun WrappedScreen(
             .eachCount()
             .maxByOrNull { it.value }
             ?.key ?: "Utilitários"
+    }
+
+    val effectiveDownloads = maxOf(totalDownloads, history.size)
+    val topDownloadedApp = remember(history, appDownloadCounts, apps) {
+        val byId = appDownloadCounts.maxByOrNull { it.value }?.key
+        val resolvedName = byId?.let { id ->
+            apps.firstOrNull { it.id == id || it.name == id }?.name
+                ?: history.firstOrNull { it.appId == id }?.appName
+        }
+        resolvedName ?: history.groupingBy { it.appName }.eachCount().maxByOrNull { it.value }?.key
     }
 
     Scaffold(
@@ -160,6 +179,12 @@ fun WrappedScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
+                AnimatedVisibility(
+                    visible = storyVisible,
+                    enter = fadeIn(animationSpec = tween(650)) + slideInVertically(
+                        initialOffsetY = { it / 5 }, animationSpec = tween(650)
+                    ),
+                ) {
                 Surface(
                     shape = RoundedCornerShape(28.dp),
                     border = BorderStroke(1.5.dp, p.primary.copy(alpha = 0.5f)),
@@ -175,9 +200,13 @@ fun WrappedScreen(
                             Text("SEU RESUMO NO WZYPLAY", color = p.primary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                             Text("Explorador oficial", color = p.text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
                             Text("Categoria #1: $topCategory", color = p.muted, fontSize = 14.sp)
+                            Text(
+                                topDownloadedApp?.let { "Seu app destaque: $it" } ?: "Sua jornada começa no próximo download.",
+                                color = p.text.copy(alpha = 0.88f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                            )
                             Spacer(Modifier.height(6.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                WrappedStatBox("${history.size}", "Downloads", Modifier.weight(1f))
+                                WrappedStatBox("$effectiveDownloads", "Downloads", Modifier.weight(1f))
                                 WrappedStatBox("${installed.size}", "Instalados", Modifier.weight(1f))
                                 WrappedStatBox("${favorites.size}", "Favoritos", Modifier.weight(1f))
                             }
@@ -188,16 +217,23 @@ fun WrappedScreen(
                         }
                     }
                 }
+                }
             }
 
             item {
+                AnimatedVisibility(
+                    visible = storyVisible,
+                    enter = fadeIn(animationSpec = tween(850, delayMillis = 180)) + slideInVertically(
+                        initialOffsetY = { it / 4 }, animationSpec = tween(850, delayMillis = 180)
+                    ),
+                ) {
                 Button(
                     onClick = {
                         WzySounds.success()
                         shareWrappedCard(
                             context = context,
                             accentArgb = p.primary.toArgb(),
-                            downloads = history.size,
+                            downloads = effectiveDownloads,
                             installedCount = installed.size,
                             favoritesCount = favorites.size,
                             topCategory = topCategory,
@@ -212,6 +248,7 @@ fun WrappedScreen(
                     Text("Compartilhar card como imagem", fontWeight = FontWeight.Bold)
                 }
                 shareMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                }
             }
         }
     }
@@ -227,7 +264,12 @@ private fun WrappedStatBox(value: String, label: String, modifier: Modifier = Mo
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, color = p.primary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            val numeric = value.takeWhile { it.isDigit() }.toIntOrNull()
+            val animatedValue by animateIntAsState(targetValue = numeric ?: 0, animationSpec = tween(900), label = "wrapped-stat")
+            Text(
+                if (numeric != null) value.replaceFirst(numeric.toString(), animatedValue.toString()) else value,
+                color = p.primary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold
+            )
             Text(label, color = p.muted, fontSize = 11.sp)
         }
     }

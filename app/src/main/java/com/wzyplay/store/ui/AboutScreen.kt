@@ -326,6 +326,49 @@ fun AboutWzyScreen(
             }
         }
 
+        // Resumo local do perfil: atividade do usuário sem exigir conta ou login.
+        item {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = p.surface,
+                border = BorderStroke(1.dp, p.border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Filled.Person, null, tint = p.primary, modifier = Modifier.size(20.dp))
+                        Text("Seu perfil WzyPlay", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("Neste aparelho", color = p.muted, fontSize = 11.sp)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ProfileMetric("Instalados", installedCount, Icons.Filled.Apps, Modifier.weight(1f))
+                        ProfileMetric("Favoritos", favoritesCount, Icons.Filled.Favorite, Modifier.weight(1f))
+                        ProfileMetric("Downloads", downloadsCount, Icons.Filled.Download, Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("$unlockedCount de ${badges.size} selos conquistados", color = p.muted, fontSize = 12.sp)
+                        TextButton(onClick = { WzySounds.tap(); onOpenWrapped() }) {
+                            Text("Ver retrospectiva", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
         // Conectar (4 geometric icon tiles)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -495,5 +538,31 @@ private fun ConnectGeoTile(
             }
         }
         Text(label, color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+
+@Composable
+private fun ProfileMetric(
+    label: String,
+    value: Int,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    val p = LocalWzyPalette.current
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = p.surfaceHigh,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = p.primary, modifier = Modifier.size(18.dp))
+            Text(value.toString(), color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+            Text(label, color = p.muted, fontSize = 10.sp, maxLines = 1)
+        }
     }
 }

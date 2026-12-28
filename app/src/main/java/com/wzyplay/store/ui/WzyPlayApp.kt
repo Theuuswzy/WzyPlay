@@ -37,6 +37,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
@@ -171,7 +173,6 @@ fun WzyPlayApp(
     var barScale by remember { mutableStateOf(prefs.getBarScale()) }
     var aiStarEnabled by remember { mutableStateOf(prefs.isAiStarEnabled()) }
     var showPcTab by remember { mutableStateOf(prefs.isTabEnabled("pc", true)) }
-    var showTvTab by remember { mutableStateOf(prefs.isTabEnabled("tv", true)) }
     var showShizukuTab by remember { mutableStateOf(prefs.isTabEnabled("shizuku", false)) }
     var showMagiskTab by remember { mutableStateOf(prefs.isTabEnabled("magisk", false)) }
     var showOnboarding by remember { mutableStateOf(!prefs.isOnboardingDone()) }
@@ -202,6 +203,9 @@ fun WzyPlayApp(
     LaunchedEffect(Unit) {
         WzyDownloadService.setMaxConcurrent(prefs.getMaxConcurrentDownloads())
         UpdateCheckWorker.syncSchedule(context, prefs.isBgUpdateCheckEnabled(), wifiOnly)
+    }
+    LaunchedEffect(serviceDownloads) {
+        history = prefs.getHistory()
     }
     val activeJobs = remember { mutableMapOf<String, Job>() }
     val downloadGate = remember { DownloadQueueGate(prefs.getMaxConcurrentDownloads()) }
@@ -326,6 +330,13 @@ fun WzyPlayApp(
         loadDiscovery("", "Todos")
     }
 
+    // Som curto e discreto ao trocar de aba; respeita o controle de efeitos sonoros.
+    var previousTabForSound by remember { mutableStateOf(activeTab) }
+    LaunchedEffect(activeTab) {
+        if (previousTabForSound != activeTab) WzySounds.pop()
+        previousTabForSound = activeTab
+    }
+
     val updatesCount = remember(apps, installed, latestVersions) {
         apps.count { app ->
             val inst = installed[app.packageName] ?: return@count false
@@ -341,7 +352,12 @@ fun WzyPlayApp(
     // Keep last opened app so exit slide animation renders cleanly
     var lastSelectedApp by remember { mutableStateOf<AppEntry?>(null) }
     LaunchedEffect(selectedApp) {
-        if (selectedApp != null) lastSelectedApp = selectedApp
+        if (selectedApp != null) {
+            lastSelectedApp = selectedApp
+            WzySounds.pop()
+        } else if (lastSelectedApp != null) {
+            WzySounds.pop()
+        }
     }
 
     // Real-time package install/uninstall detection
@@ -500,6 +516,10 @@ fun WzyPlayApp(
                 prefs.clearHistory()
                 history = emptyList()
             },
+            onRedownload = { appId ->
+                val allKnown = apps + ExtraCatalogs.pcApps + ExtraCatalogs.shizukuApps + ExtraCatalogs.magiskModules + trackedApps
+                allKnown.firstOrNull { it.id == appId || it.name == appId }?.let { startQuickDownload(it) }
+            },
             onDismiss = { showDownloadsSheet = false },
         )
     }
@@ -521,8 +541,14 @@ fun WzyPlayApp(
                     it.platform.equals("Linux", true)
             }.ifEmpty { ExtraCatalogs.pcApps }
         }
-        val tvCatalog = remember(apps) {
-            apps.filter { it.platform.equals("TV", ignoreCase = true) }.ifEmpty { ExtraCatalogs.tvApps }
+        val emulatorCatalog = remember(apps) {
+            apps.filter { it.category.equals("Emuladores", ignoreCase = true) }
+        }
+        val portsCatalog = remember(apps) {
+            apps.filter {
+                it.category.equals("Ports Android", ignoreCase = true) ||
+                    it.category.equals("Ports PC", ignoreCase = true)
+            }
         }
 
         val outdatedList = remember(apps, installed, latestVersions, ignoredUpdates) {
@@ -589,8 +615,46 @@ fun WzyPlayApp(
                 onRetryIndex = { refresh(force = true) },
                 onDockVisibleChange = { dockVisible = it },
             )
-            StoreTab.PC -> ExpressiveHomeScreen(
-                apps = pcCatalog,
+            StoreTab.WISHLIST -> ExpressiveHomeScreen(
+                apps = androidApps,
+                discoverApps = emptyList(),
+                config = config,
+                storeUpdate = null,
+                updatingStore = false,
+                storeUpdateProgress = 0f,
+                storeUpdateMsg = null,
+                expandingIndex = false,
+                indexError = null,
+                favorites = favorites,
+                customPacks = customPacks,
+                initialFavoritesOnly = true,
+                installed = installed,
+                activeDownloads = combinedDownloads,
+                updatesCount = 0,
+                searchHint = "Buscar na sua lista de desejos...",
+                compactMode = compactMode,
+                modernLayout = modernLayout,
+                performanceMode = performanceMode,
+                isLightTheme = themeMode == ThemeMode.LIGHT,
+                onInstallStoreUpdate = {},
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
+                onOpenGuardian = { showGuardianScreen = true },
+                onOpenReleases = { showReleasesScreen = true },
+                onOpenWrapped = { showWrappedScreen = true },
+                onOpenPack = { activePackSheet = it },
+                onCreatePack = { showCreatePackSheet = true },
+                onOpenDownloadsSheet = { showDownloadsSheet = true },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
+                onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
+                onQuickDownload = { startQuickDownload(it) },
+                onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
+                onOpenInstalledApp = { openInstalledPackage(it) },
+                onOpenApp = { selectedApp = it },
+                onRetryIndex = { refresh(force = true) },
+            )
+            StoreTab.EMULATORS -> ExpressiveHomeScreen(
+                apps = emulatorCatalog,
                 discoverApps = emptyList(),
                 config = config,
                 storeUpdate = null,
@@ -602,9 +666,8 @@ fun WzyPlayApp(
                 favorites = favorites,
                 installed = installed,
                 activeDownloads = combinedDownloads,
-                updatesCount = updatesCount,
-                searchHint = "Buscar PC",
-                showOsFilters = true,
+                updatesCount = 0,
+                searchHint = "Buscar emuladores...",
                 compactMode = compactMode,
                 modernLayout = modernLayout,
                 performanceMode = performanceMode,
@@ -622,10 +685,55 @@ fun WzyPlayApp(
                 onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
                 onOpenInstalledApp = { openInstalledPackage(it) },
                 onOpenApp = { selectedApp = it },
-                onRetryIndex = {},
+                onRetryIndex = { refresh(force = true) },
             )
-            StoreTab.TV -> ExpressiveHomeScreen(
-                apps = tvCatalog,
+            StoreTab.PORTS -> ExpressiveHomeScreen(
+                apps = portsCatalog,
+                discoverApps = emptyList(),
+                config = config,
+                storeUpdate = null,
+                updatingStore = false,
+                storeUpdateProgress = 0f,
+                storeUpdateMsg = null,
+                expandingIndex = false,
+                indexError = null,
+                favorites = favorites,
+                installed = installed,
+                activeDownloads = combinedDownloads,
+                updatesCount = 0,
+                searchHint = "Buscar ports...",
+                showPortFilters = true,
+                compactMode = compactMode,
+                modernLayout = modernLayout,
+                performanceMode = performanceMode,
+                isLightTheme = themeMode == ThemeMode.LIGHT,
+                onInstallStoreUpdate = {},
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
+                onOpenGuardian = { showGuardianScreen = true },
+                onOpenReleases = { showReleasesScreen = true },
+                onOpenWrapped = { showWrappedScreen = true },
+                onOpenDownloadsSheet = { showDownloadsSheet = true },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
+                onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
+                onQuickDownload = { app ->
+                    val url = app.downloadUrl.ifBlank { app.repoUrl }
+                    if (app.category.equals("Ports PC", true) && url.isNotBlank()) {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    } else startQuickDownload(app)
+                },
+                onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
+                onOpenInstalledApp = { openInstalledPackage(it) },
+                onOpenApp = { app ->
+                    if (app.category.equals("Ports PC", true)) {
+                        val url = app.repoUrl.ifBlank { app.downloadUrl }
+                        if (url.isNotBlank()) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    } else selectedApp = app
+                },
+                onRetryIndex = { refresh(force = true) },
+            )
+            StoreTab.PC -> ExpressiveHomeScreen(
+                apps = pcCatalog,
                 discoverApps = emptyList(),
                 config = config,
                 storeUpdate = null,
@@ -638,8 +746,8 @@ fun WzyPlayApp(
                 installed = installed,
                 activeDownloads = combinedDownloads,
                 updatesCount = updatesCount,
-                searchHint = "Buscar TV",
-                showOsFilters = false,
+                searchHint = "Buscar PC",
+                showOsFilters = true,
                 compactMode = compactMode,
                 modernLayout = modernLayout,
                 performanceMode = performanceMode,
@@ -805,7 +913,6 @@ fun WzyPlayApp(
                 pillBarStyle = pillBarStyle,
                 aiStarEnabled = aiStarEnabled,
                 showPcTab = showPcTab,
-                showTvTab = showTvTab,
                 showShizukuTab = showShizukuTab,
                 showMagiskTab = showMagiskTab,
                 adsWatched = adsWatched,
@@ -869,7 +976,6 @@ fun WzyPlayApp(
                 onToggleExtraTab = { key ->
                     when (key) {
                         "pc" -> { showPcTab = !showPcTab; prefs.setTabEnabled("pc", showPcTab) }
-                        "tv" -> { showTvTab = !showTvTab; prefs.setTabEnabled("tv", showTvTab) }
                         "shizuku" -> { showShizukuTab = !showShizukuTab; prefs.setTabEnabled("shizuku", showShizukuTab) }
                         "magisk" -> { showMagiskTab = !showMagiskTab; prefs.setTabEnabled("magisk", showMagiskTab) }
                     }
@@ -966,7 +1072,9 @@ fun WzyPlayApp(
                 shadowElevation = 10.dp,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = (8 * barScale).dp, vertical = (6 * barScale).dp),
+                    modifier = Modifier
+                        .padding(horizontal = (8 * barScale).dp, vertical = (6 * barScale).dp)
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -980,8 +1088,10 @@ fun WzyPlayApp(
                     } else {
                         buildList {
                             add(Triple(StoreTab.HOME, Icons.Filled.Android, "Apps"))
+                            add(Triple(StoreTab.WISHLIST, Icons.Filled.BookmarkBorder, "Desejos"))
+                            add(Triple(StoreTab.EMULATORS, Icons.Filled.SportsEsports, "Emuladores"))
+                            add(Triple(StoreTab.PORTS, Icons.Filled.Gamepad, "Ports"))
                             if (showPcTab) add(Triple(StoreTab.PC, Icons.Filled.Computer, "PC"))
-                            if (showTvTab) add(Triple(StoreTab.TV, Icons.Filled.Tv, "TV"))
                             if (showShizukuTab && !dualBarEnabled) add(Triple(StoreTab.SHIZUKU, Icons.Filled.Bolt, "Relay"))
                             if (showMagiskTab && !dualBarEnabled) add(Triple(StoreTab.MAGISK, Icons.Filled.Extension, "Magisk"))
                             add(Triple(StoreTab.ABOUT, Icons.Filled.Code, "Dev"))
@@ -1175,6 +1285,8 @@ fun WzyPlayApp(
             WrappedScreen(
                 apps = apps,
                 history = history,
+                totalDownloads = prefs.getTotalDownloads(),
+                appDownloadCounts = prefs.getAppDownloadCounts(),
                 favorites = favorites,
                 installed = installed,
                 adsWatched = adsWatched,
@@ -2278,9 +2390,9 @@ private fun AppDetailScreen(
                                         ),
                                     )
                                     val prefsLocal = LocalPrefs(context)
-                                    val silentDone = if (prefsLocal.isSilentInstallEnabled() && SilentInstallBridge.hasRootBinary() && dl.file.name.endsWith(".apk", ignoreCase = true)) {
+                                    val silentDone = if (prefsLocal.isSilentInstallEnabled() && dl.file.name.endsWith(".apk", ignoreCase = true) && SilentInstallBridge.canInstallSilently(context)) {
                                         statusText = "Instalando silenciosamente..."
-                                        SilentInstallBridge.trySilentInstallApk(dl.file).onSuccess { msg ->
+                                        SilentInstallBridge.trySilentInstallApk(context, dl.file).onSuccess { msg ->
                                             statusText = msg
                                             WzySounds.success()
                                         }.isSuccess

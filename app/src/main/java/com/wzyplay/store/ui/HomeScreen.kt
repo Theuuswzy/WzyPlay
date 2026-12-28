@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,6 +121,8 @@ fun ExpressiveHomeScreen(
     firstUpdateApp: AppEntry? = null,
     searchHint: String = "Buscar aplicativos...",
     showOsFilters: Boolean = false,
+    showPortFilters: Boolean = false,
+    initialFavoritesOnly: Boolean = false,
     compactMode: Boolean,
     modernLayout: Boolean,
     performanceMode: Boolean,
@@ -146,23 +149,30 @@ fun ExpressiveHomeScreen(
     val p = LocalWzyPalette.current
     var selectedCategory by remember { mutableStateOf("Início") }
     var selectedOs by remember { mutableStateOf("Todos os sistemas") }
-    var onlyFavorites by remember { mutableStateOf(false) }
+    var selectedPortPlatform by remember { mutableStateOf("Android") }
+    var onlyFavorites by remember(initialFavoritesOnly) { mutableStateOf(initialFavoritesOnly) }
     var onlyInstalled by remember { mutableStateOf(false) }
     var sortOption by remember { mutableStateOf(SortOption.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var visibleLimit by remember(selectedCategory, selectedOs, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
+    var visibleLimit by remember(selectedCategory, selectedOs, selectedPortPlatform, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
 
-    val visibleCatalog = remember(apps, hiddenApps) {
-        if (hiddenApps.isEmpty()) apps else apps.filterNot { hiddenApps.contains(it.id.ifBlank { it.name }) }
+    val visibleCatalog = remember(apps, hiddenApps, showPortFilters, selectedPortPlatform) {
+        val visible = if (hiddenApps.isEmpty()) apps else apps.filterNot { hiddenApps.contains(it.id.ifBlank { it.name }) }
+        if (!showPortFilters) visible else visible.filter {
+            it.category.equals(if (selectedPortPlatform == "Android") "Ports Android" else "Ports PC", ignoreCase = true)
+        }
     }
 
-    val categories = remember(visibleCatalog) {
-        val raw = visibleCatalog.map { it.category.ifBlank { "Utilitários" } }.distinct().sorted()
-        val hasPorts = raw.any { it.equals("Ports & Jogos", ignoreCase = true) }
-        buildList {
-            add("Início")
-            if (hasPorts) add("Ports & Jogos")
-            addAll(raw.filterNot { it.equals("Ports & Jogos", ignoreCase = true) })
+    LaunchedEffect(showPortFilters, selectedPortPlatform) {
+        if (showPortFilters) selectedCategory = "Início"
+    }
+
+    val categories = remember(visibleCatalog, showPortFilters) {
+        if (showPortFilters) listOf("Início") else {
+            visibleCatalog.map { it.category.ifBlank { "Utilitários" } }.distinct()
+                .filterNot { it.equals("Ports & Jogos", ignoreCase = true) }
+                .sortedWith(compareBy<String> { if (it.equals("Apps modificados", ignoreCase = true)) 0 else 1 }.thenBy { it })
+                .let { listOf("Início") + it }
         }
     }
 
@@ -191,28 +201,33 @@ fun ExpressiveHomeScreen(
         }
     }
 
-    val featured = remember(apps) { apps.filter { it.featured }.ifEmpty { apps.take(5) }.take(5) }
-    val recommended = remember(apps) { apps.take(14) }
-    val catCounts = remember(apps) {
-        apps.groupingBy { it.category.ifBlank { "Utilitários" } }
+    val featured = remember(visibleCatalog) {
+        visibleCatalog.filter { it.featured }
+            .sortedWith(compareByDescending<AppEntry> { it.category.equals("Apps modificados", ignoreCase = true) }.thenByDescending { it.stars })
+            .ifEmpty { visibleCatalog.take(5) }
+            .take(5)
+    }
+    val recommended = remember(visibleCatalog) { visibleCatalog.take(14) }
+    val catCounts = remember(visibleCatalog) {
+        visibleCatalog.groupingBy { it.category.ifBlank { "Utilitários" } }
             .eachCount()
             .entries
             .sortedByDescending { it.value }
             .take(10)
     }
-    val topShelves = remember(apps, catCounts) {
+    val topShelves = remember(visibleCatalog, catCounts) {
         catCounts.take(6).mapNotNull { entry ->
-            val list = apps.filter { it.category.equals(entry.key, ignoreCase = true) }
+            val list = visibleCatalog.filter { it.category.equals(entry.key, ignoreCase = true) }
                 .sortedByDescending { it.stars }
                 .take(12)
             if (list.size >= 3) entry.key to list else null
         }
     }
-    val mostPopular = remember(apps) {
-        apps.filter { it.stars > 0 }.sortedByDescending { it.stars }.take(12)
+    val mostPopular = remember(visibleCatalog) {
+        visibleCatalog.filter { it.stars > 0 }.sortedByDescending { it.stars }.take(12)
     }
-    val hiddenGems = remember(apps) {
-        apps.filter { it.stars in 1..250 && it.downloadUrl.isNotBlank() }
+    val hiddenGems = remember(visibleCatalog) {
+        visibleCatalog.filter { it.stars in 1..250 && it.downloadUrl.isNotBlank() }
             .sortedBy { it.stars }
             .take(9)
     }
@@ -362,6 +377,40 @@ fun ExpressiveHomeScreen(
             }
         }
 
+        if (showPortFilters) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Tipo de port", color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        listOf("Android", "PC").forEach { platform ->
+                            val selected = selectedPortPlatform == platform
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    WzySounds.tap()
+                                    selectedPortPlatform = platform
+                                },
+                                label = { Text("Ports para $platform") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (platform == "Android") Icons.Filled.Android else Icons.Filled.Computer,
+                                        contentDescription = null,
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 2. Sort Button + Heart Filter + Category Pills
         item {
             LazyRow(
@@ -415,7 +464,7 @@ fun ExpressiveHomeScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (onlyFavorites) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = "Favoritos",
+                                contentDescription = "Lista de desejos e favoritos",
                                 tint = if (onlyFavorites) p.onPrimary else p.text,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -931,7 +980,7 @@ fun ExpressiveHomeScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         PixelMascot(MascotKind.BOT, size = 56.dp)
-                        Text("Nenhum aplicativo encontrado neste filtro.", color = p.muted, fontSize = 13.sp)
+                        Text(if (onlyFavorites) "Sua lista de desejos está vazia. Toque no coração de um app para salvá-lo aqui." else "Nenhum aplicativo encontrado neste filtro.", color = p.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                 }
             } else if (sortOption == SortOption.NAME) {

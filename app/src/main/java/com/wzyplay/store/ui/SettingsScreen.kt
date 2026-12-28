@@ -1,7 +1,9 @@
 package com.wzyplay.store.ui
 
 import com.wzyplay.store.platform.SilentInstallBridge
+import com.wzyplay.store.platform.SilentInstallMode
 import com.wzyplay.store.platform.UpdateCheckWorker
+import kotlinx.coroutines.launch
 
 import android.content.Intent
 import android.os.Environment
@@ -47,6 +49,7 @@ import com.wzyplay.store.platform.AppIconStyle
 import com.wzyplay.store.platform.CacheSweep
 import com.wzyplay.store.platform.UpdateScheduler
 import com.wzyplay.store.platform.WzySounds
+import rikka.shizuku.Shizuku
 
 private enum class SettingsSubPage { MAIN, VISUAL, NAV_AI, SECURITY }
 
@@ -77,7 +80,6 @@ fun BentoSettingsScreen(
     pillBarStyle: Boolean,
     aiStarEnabled: Boolean,
     showPcTab: Boolean,
-    showTvTab: Boolean,
     showShizukuTab: Boolean,
     showMagiskTab: Boolean,
     adsWatched: Int,
@@ -383,7 +385,6 @@ fun BentoSettingsScreen(
             item {
                 SettingsGroupCard("Abas extras da barra") {
                     ExtraTabToggleRow("PC", "Programas de Windows, macOS e Linux", showPcTab) { onToggleExtraTab("pc") }
-                    ExtraTabToggleRow("TV", "Apps de Android TV e telas grandes", showTvTab) { onToggleExtraTab("tv") }
                     ExtraTabToggleRow("Relay (Shizuku)", "Catálogo de apps Shizuku", showShizukuTab) { onToggleExtraTab("shizuku") }
                     ExtraTabToggleRow("Magisk", "Catálogo de módulos Root/KernelSU", showMagiskTab) { onToggleExtraTab("magisk") }
                 }
@@ -555,7 +556,24 @@ fun BentoSettingsScreen(
                 var bgCheck by remember { mutableStateOf(prefsLocal.isBgUpdateCheckEnabled()) }
                 var silentInstall by remember { mutableStateOf(prefsLocal.isSilentInstallEnabled()) }
                 var dualBar by remember { mutableStateOf(prefsLocal.isDualBarEnabled()) }
-                val detectedMode = remember { SilentInstallBridge.detectMode(context) }
+                var detectedMode by remember { mutableStateOf(SilentInstallMode.STANDARD) }
+                var shizukuMessage by remember { mutableStateOf<String?>(null) }
+                val modeScope = rememberCoroutineScope()
+                LaunchedEffect(Unit) { detectedMode = SilentInstallBridge.detectModeAsync(context) }
+                DisposableEffect(context) {
+                    val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+                        if (requestCode == SilentInstallBridge.SHIZUKU_PERMISSION_REQUEST_CODE) {
+                            modeScope.launch { detectedMode = SilentInstallBridge.detectModeAsync(context) }
+                            shizukuMessage = if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                "WzyPlay autorizado no Shizuku."
+                            } else {
+                                "A autorização do Shizuku foi negada."
+                            }
+                        }
+                    }
+                    Shizuku.addRequestPermissionResultListener(permissionListener)
+                    onDispose { Shizuku.removeRequestPermissionResultListener(permissionListener) }
+                }
                 var glDraft by remember { mutableStateOf(prefsLocal.getGitlabToken()) }
                 var cbDraft by remember { mutableStateOf(prefsLocal.getCodebergToken()) }
                 var multiSaved by remember { mutableStateOf(false) }
@@ -571,11 +589,48 @@ fun BentoSettingsScreen(
                     }
                     ExtraTabToggleRow(
                         "Instalação silenciosa (${detectedMode.label})",
-                        "Usa Root/Shizuku quando disponível (fallback automático para instalador padrão)",
+                        "Instala APKs em segundo plano com Root autorizado ou Shizuku autorizado. Sem privilégio, abre o instalador Android.",
                         silentInstall,
                     ) {
                         silentInstall = !silentInstall
                         prefsLocal.setSilentInstallEnabled(silentInstall)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Integração Shizuku", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(
+                                shizukuMessage ?: when (detectedMode) {
+                                    SilentInstallMode.SHIZUKU -> "Conectado e autorizado para instalar APKs."
+                                    SilentInstallMode.SHIZUKU_PENDING -> "Abra o Shizuku, inicie o serviço e autorize o WzyPlay."
+                                    SilentInstallMode.ROOT -> "Root autorizado. Shizuku é opcional."
+                                    else -> "Instalação silenciosa disponível após configurar Root ou Shizuku."
+                                },
+                                color = p.muted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                shizukuMessage = null
+                                if (!SilentInstallBridge.isShizukuInstalled(context)) {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://shizuku.rikka.app/")))
+                                    }.onFailure { shizukuMessage = "Não foi possível abrir o site do Shizuku." }
+                                } else {
+                                    SilentInstallBridge.requestShizukuPermission()
+                                        .onFailure { shizukuMessage = it.message }
+                                    modeScope.launch { detectedMode = SilentInstallBridge.detectModeAsync(context) }
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(if (SilentInstallBridge.isShizukuInstalled(context)) "Autorizar" else "Obter Shizuku")
+                        }
                     }
                     ExtraTabToggleRow(
                         "Segunda barra na pílula (Barra dupla)",

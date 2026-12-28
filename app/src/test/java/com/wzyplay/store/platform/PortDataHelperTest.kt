@@ -3,10 +3,12 @@ package com.wzyplay.store.platform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.File
 
 class PortDataHelperTest {
     @Test fun acceptsNormalRelativePath() {
-        assertEquals("assets/data/file.dat", PortDataHelper.safeArchivePath("assets/data/file.dat"))
+        val expected = listOf("assets", "data", "file.dat").joinToString(File.separator)
+        assertEquals(expected, PortDataHelper.safeArchivePath("assets/data/file.dat"))
     }
 
     @Test fun rejectsParentTraversal() {

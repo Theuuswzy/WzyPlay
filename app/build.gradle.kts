@@ -60,6 +60,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 }
 
@@ -80,6 +81,8 @@ dependencies {
     implementation("com.unity3d.ads:unity-ads:4.21.0")
     implementation("androidx.fragment:fragment:1.8.9")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     testImplementation("junit:junit:4.13.2")
 }
 

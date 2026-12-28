@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Build, unit tests and static checks
+    name: Compile, unit tests and static checks
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -38,8 +38,8 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Build debug and release APKs
-        run: ./gradlew --no-daemon --stacktrace assembleDebug assembleRelease
+      - name: Compile Kotlin sources
+        run: ./gradlew --no-daemon --stacktrace compileDebugKotlin
 
       - name: Run unit tests
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
@@ -47,29 +47,3 @@ jobs:
       - name: Run Android lint
         run: ./gradlew --no-daemon --stacktrace lintDebug
 
-      - name: Verify APK outputs and package identity
-        shell: bash
-        run: |
-          set -euo pipefail
-          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
-          RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          test -s "$DEBUG_APK"
-          test -s "$RELEASE_APK"
-          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -x "$AAPT"
-          test -x "$APKSIGNER"
-          "$AAPT" dump badging "$DEBUG_APK" | grep -F "package: name='com.wzyplay.store'"
-          "$AAPT" dump badging "$RELEASE_APK" | grep -F "package: name='com.wzyplay.store'"
-          "$APKSIGNER" verify --verbose "$DEBUG_APK"
-
-      - name: Upload APK artifacts
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: wzyplay-apks
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 7

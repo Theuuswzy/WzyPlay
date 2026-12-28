@@ -305,8 +305,8 @@ fun ExpressiveAppDetailScreen(
         scope.launch {
             WzySounds.tap()
             val prefsLocal = LocalPrefs(context)
-            val silentDone = if (prefsLocal.isSilentInstallEnabled() && SilentInstallBridge.hasRootBinary() && file.name.endsWith(".apk", ignoreCase = true)) {
-                SilentInstallBridge.trySilentInstallApk(file).onSuccess {
+            val silentDone = if (prefsLocal.isSilentInstallEnabled() && file.name.endsWith(".apk", ignoreCase = true) && SilentInstallBridge.canInstallSilently(context)) {
+                SilentInstallBridge.trySilentInstallApk(context, file).onSuccess {
                     WzySounds.success()
                     runCatching { file.delete() }
                     downloadedFile = null
@@ -975,10 +975,12 @@ fun ExpressiveAppDetailScreen(
                                 val apkBeta = remember(v.fileName, currentRelPre) { isApkPrerelease(v.fileName, currentRelPre) }
                                 val stabTag = if (apkBeta) "BETA" else "ESTÁVEL"
                                 val isSelected = selectedVariant?.downloadUrl == v.downloadUrl
-                                val labelText = if (flavor.equals(v.abiLabel, ignoreCase = true)) {
-                                    "${v.abiLabel} • $stabTag • ${ApkInstaller.formatBytes(v.sizeBytes)}"
-                                } else {
-                                    "$flavor (${v.abiLabel}) • $stabTag • ${ApkInstaller.formatBytes(v.sizeBytes)}"
+                                val isRecommended = variants.firstOrNull()?.downloadUrl == v.downloadUrl &&
+                                    isAbiCompatibleWithDevice(v.abiLabel)
+                                val labelText = buildString {
+                                    append(if (flavor.equals(v.abiLabel, ignoreCase = true)) v.abiLabel else "$flavor (${v.abiLabel})")
+                                    append(" • $stabTag • ${ApkInstaller.formatBytes(v.sizeBytes)}")
+                                    if (isRecommended) append(" • RECOMENDADO")
                                 }
                                 FilterChip(
                                     selected = isSelected,
