@@ -8,6 +8,7 @@ import com.wzyplay.store.data.CatalogRepository
 import com.wzyplay.store.data.InstalledAppInfo
 import com.wzyplay.store.data.ResolvedApk
 import com.wzyplay.store.data.StoreConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -48,6 +49,7 @@ class CatalogViewModel(
 
     fun refresh(force: Boolean, currentVersionCode: Int, currentVersionName: String) {
         refreshJob?.cancel()
+        versionsJob?.cancel()
         refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(loading = true, indexError = null) }
             try {
@@ -81,6 +83,8 @@ class CatalogViewModel(
                         }
                     },
                 )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(indexError = error.message ?: "Erro ao carregar catálogo.")
@@ -112,6 +116,8 @@ class CatalogViewModel(
                             it.copy(discoverError = error.message ?: "Erro ao buscar no GitHub.")
                         }
                     }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(discoverError = error.message ?: "Erro ao buscar no GitHub.")
