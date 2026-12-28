@@ -69,7 +69,7 @@ object PortDataHelper {
 
     /** Returns a normalized relative path, rejecting absolute paths and traversal segments. */
     internal fun safeArchivePath(entryName: String): String? {
-        val normalized = entryName.replace('\\', '/')
+        val normalized = entryName.replace('\\', '/').trimEnd('/')
         if (normalized.isBlank() || normalized.startsWith('/') ||
             Regex("^[A-Za-z]:").containsMatchIn(normalized)
         ) return null
