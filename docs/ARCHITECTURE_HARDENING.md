@@ -16,9 +16,16 @@ This change set deliberately avoids a wholesale rewrite of that composition root
 - `data`: repositories, persistence, remote data sources, and DTO-to-domain mapping.
 - `platform`: Android-only adapters such as PackageManager, Keystore, installer, notifications, and WorkManager.
 
+## Progress
+
+- Extracted catalog loading, installed-app refresh, release-version checks, and GitHub discovery into `CatalogViewModel`.
+- `WzyPlayApp.kt` now observes immutable `CatalogUiState` rather than owning those catalog/discovery state variables.
+- Added unit coverage for version comparison, accent-insensitive search normalization, and ZIP path validation.
+- Existing UI screens and their callbacks remain in place; no navigation or feature behavior was intentionally removed.
+
 ## Migration sequence
 
-1. Add characterization tests for current catalog filtering, installed-app detection, update comparison, and download state transitions.
+1. Add characterization tests for current catalog filtering, installed-app detection, update comparison, and download state transitions. (Initial version/search and ZIP-path tests are now present.)
 2. Extract navigation state and deep-link handling without changing screen behavior.
 3. Extract one feature at a time from `WzyPlayApp.kt`, starting with downloads and catalog discovery.
 4. Move side effects behind repositories/use cases and expose immutable ViewModel state.
