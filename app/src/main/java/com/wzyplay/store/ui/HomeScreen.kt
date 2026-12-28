@@ -415,7 +415,7 @@ fun ExpressiveHomeScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (onlyFavorites) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = "Favoritos",
+                                contentDescription = "Lista de desejos e favoritos",
                                 tint = if (onlyFavorites) p.onPrimary else p.text,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -931,7 +931,7 @@ fun ExpressiveHomeScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         PixelMascot(MascotKind.BOT, size = 56.dp)
-                        Text("Nenhum aplicativo encontrado neste filtro.", color = p.muted, fontSize = 13.sp)
+                        Text(if (onlyFavorites) "Sua lista de desejos está vazia. Toque no coração de um app para salvá-lo aqui." else "Nenhum aplicativo encontrado neste filtro.", color = p.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                 }
             } else if (sortOption == SortOption.NAME) {
