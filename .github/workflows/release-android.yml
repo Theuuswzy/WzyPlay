@@ -83,6 +83,17 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.wzyplay.store'"
           "$APKSIGNER" verify --verbose "$APK"
+          curl --fail --silent --show-error --location \
+            "https://github.com/Theuuswzy/WzyPlay/releases/download/v1.7.1/WzyPlay-1.7.1.apk" \
+            --output /tmp/wzyplay-1.7.1.apk
+          CURRENT_CERT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1)"
+          PREVIOUS_CERT="$("$APKSIGNER" verify --print-certs /tmp/wzyplay-1.7.1.apk 2>&1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1)"
+          test -n "$CURRENT_CERT"
+          test -n "$PREVIOUS_CERT"
+          if [ "$CURRENT_CERT" != "$PREVIOUS_CERT" ]; then
+            echo "::error::A chave não corresponde à assinatura da versão 1.7.1. A publicação foi bloqueada para proteger as instalações existentes."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
