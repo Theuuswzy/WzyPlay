@@ -203,7 +203,7 @@ fun ExpressiveHomeScreen(
 
     val featured = remember(visibleCatalog) {
         visibleCatalog.filter { it.featured }
-            .sortedWith(compareByDescending<AppInfo> { it.category.equals("Apps modificados", ignoreCase = true) }.thenByDescending { it.stars })
+            .sortedWith(compareByDescending<AppEntry> { it.category.equals("Apps modificados", ignoreCase = true) }.thenByDescending { it.stars })
             .ifEmpty { visibleCatalog.take(5) }
             .take(5)
     }
