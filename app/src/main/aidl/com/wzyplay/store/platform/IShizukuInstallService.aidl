@@ -4,5 +4,5 @@ import android.os.ParcelFileDescriptor;
 
 interface IShizukuInstallService {
     void destroy() = 16777114;
-    String installApk(in ParcelFileDescriptor apk, long sizeBytes);
+    String installApk(in ParcelFileDescriptor apk, long sizeBytes) = 1;
 }
