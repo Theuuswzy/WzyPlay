@@ -86,23 +86,16 @@ import com.wzyplay.store.platform.VirusTotalClient
 import com.wzyplay.store.platform.WzyDownloadNotifier
 import com.wzyplay.store.platform.WzyDownloadService
 import com.wzyplay.store.platform.WzySounds
+import com.wzyplay.store.ui.viewmodel.CatalogViewModel
+import com.wzyplay.store.ui.viewmodel.CatalogViewModelFactory
+import com.wzyplay.store.ui.viewmodel.StoreNavigationViewModel
+import com.wzyplay.store.ui.navigation.StoreTab
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-
-private enum class StoreTab(val label: String) {
-    HOME("Apps"),
-    PC("PC"),
-    TV("TV"),
-    ABOUT("Sobre"),
-    SHIZUKU("Relay"),
-    MAGISK("Magisk"),
-    DISCOVER("Buscar"),
-    UPDATES("Meus"),
-    CONFIG("Config"),
-}
 
 internal fun formatStars(stars: Int): String = when {
     stars >= 1000 -> "%.1fk".format(stars / 1000.0).replace(".0k", "k")
@@ -134,24 +127,30 @@ fun WzyPlayApp(
     val repo = remember { CatalogRepository(context) }
     val prefs = remember { LocalPrefs(context) }
     val trackedStore = remember { TrackedReposStore(context) }
+    val catalogViewModel: CatalogViewModel = viewModel(factory = CatalogViewModelFactory(repo))
+    val catalogState by catalogViewModel.uiState.collectAsState()
+    val apps = catalogState.apps
+    val config = catalogState.config
+    val storeUpdate = catalogState.storeUpdate
+    val installed = catalogState.installed
+    val latestVersions = catalogState.latestVersions
+    val loading = catalogState.loading
+    val expandingIndex = catalogState.expandingIndex
+    val indexError = catalogState.indexError
+    val discoverApps = catalogState.discoverApps
+    val discoverLoading = catalogState.discoverLoading
+    val discoverError = catalogState.discoverError
 
-    var activeTab by remember { mutableStateOf(StoreTab.HOME) }
-    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+    val navigationViewModel: StoreNavigationViewModel = viewModel()
+    val activeTab = navigationViewModel.activeTab
     var trackedApps by remember { mutableStateOf(trackedStore.getAll()) }
-    var config by remember { mutableStateOf(StoreConfig()) }
-    var storeUpdate by remember { mutableStateOf<ResolvedApk?>(null) }
     var updatingStore by remember { mutableStateOf(false) }
     var storeUpdateProgress by remember { mutableStateOf(0f) }
     var storeUpdateMsg by remember { mutableStateOf<String?>(null) }
 
-    var installed by remember { mutableStateOf<Map<String, InstalledAppInfo>>(emptyMap()) }
-    var latestVersions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var favorites by remember { mutableStateOf(prefs.getFavorites()) }
     var history by remember { mutableStateOf(prefs.getHistory()) }
 
-    var loading by remember { mutableStateOf(true) }
-    var expandingIndex by remember { mutableStateOf(false) }
-    var indexError by remember { mutableStateOf<String?>(null) }
     var selectedApp by remember { mutableStateOf<AppEntry?>(null) }
 
     var compactMode by remember { mutableStateOf(prefs.isCompactMode()) }
@@ -290,19 +289,9 @@ fun WzyPlayApp(
     // Live GitHub discovery state
     var discoverQuery by remember { mutableStateOf("") }
     var discoverCategory by remember { mutableStateOf("Todos") }
-    var discoverApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
-    var discoverLoading by remember { mutableStateOf(false) }
-    var discoverError by remember { mutableStateOf<String?>(null) }
 
     fun loadDiscovery(query: String, category: String) {
-        scope.launch {
-            discoverLoading = true
-            discoverError = null
-            repo.discoverGithubApps(query, category)
-                .onSuccess { discoverApps = it }
-                .onFailure { discoverError = it.message ?: "Erro ao buscar no GitHub." }
-            discoverLoading = false
-        }
+        catalogViewModel.searchDiscovery(query, category)
     }
 
     fun triggerStoreUpdate(target: ResolvedApk) {
@@ -327,41 +316,8 @@ fun WzyPlayApp(
         }
     }
 
-    fun checkInstalledUpdates(list: List<AppEntry>, instMap: Map<String, InstalledAppInfo>) {
-        scope.launch {
-            val matched = list.filter { instMap.containsKey(it.packageName) }
-            val resolvedMap = latestVersions.toMutableMap()
-            for (app in matched) {
-                repo.resolveLatestApk(app).onSuccess { rel ->
-                    if (rel.versionName.isNotBlank()) {
-                        resolvedMap[app.id.ifBlank { app.packageName }] = rel.versionName
-                    }
-                }
-            }
-            latestVersions = resolvedMap
-        }
-    }
-
     fun refresh(force: Boolean) {
-        scope.launch {
-            loading = true
-            indexError = null
-            val cfg = repo.loadConfig()
-            config = cfg
-            storeUpdate = repo.checkSelfUpdate(cfg, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
-            repo.loadCatalog(forceRefresh = force)
-                .onSuccess { list ->
-                    apps = list
-                    val instMap = repo.getInstalledAppsMap(list.map { it.packageName })
-                    installed = instMap
-                    checkInstalledUpdates(list, instMap)
-                }
-                .onFailure { err ->
-                    indexError = err.message ?: "Erro ao carregar catálogo."
-                }
-            loading = false
-            expandingIndex = false
-        }
+        catalogViewModel.refresh(force, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
     }
 
     LaunchedEffect(Unit) {
@@ -393,7 +349,7 @@ fun WzyPlayApp(
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (apps.isNotEmpty()) {
-                    installed = repo.getInstalledAppsMap(apps.map { it.packageName })
+                    catalogViewModel.refreshInstalledApps(apps.map { it.packageName })
                 }
             }
         }
@@ -439,7 +395,7 @@ fun WzyPlayApp(
             showGuideScreen -> showGuideScreen = false
             activeTab != StoreTab.HOME -> {
                 dockVisible = true
-                activeTab = StoreTab.HOME
+                navigationViewModel.navigate(StoreTab.HOME)
             }
         }
     }
@@ -613,8 +569,8 @@ fun WzyPlayApp(
                 performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = { triggerStoreUpdate(it) },
-                onOpenSearch = { activeTab = StoreTab.DISCOVER },
-                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
                 onUpdateAll = { outdatedList.forEach { startQuickDownload(it) } },
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenReleases = { showReleasesScreen = true },
@@ -622,7 +578,7 @@ fun WzyPlayApp(
                 onOpenPack = { activePackSheet = it },
                 onCreatePack = { showCreatePackSheet = true },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenSubmitApp = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) }
                 },
@@ -654,13 +610,13 @@ fun WzyPlayApp(
                 performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
-                onOpenSearch = { activeTab = StoreTab.DISCOVER },
-                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenReleases = { showReleasesScreen = true },
                 onOpenWrapped = { showWrappedScreen = true },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
                 onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
@@ -689,13 +645,13 @@ fun WzyPlayApp(
                 performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
-                onOpenSearch = { activeTab = StoreTab.DISCOVER },
-                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenReleases = { showReleasesScreen = true },
                 onOpenWrapped = { showWrappedScreen = true },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
                 onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
@@ -720,12 +676,12 @@ fun WzyPlayApp(
                 onOpenReleases = { showReleasesScreen = true },
                 onOpenGuide = { showGuideScreen = true },
                 onOpenGuardian = { showGuardianScreen = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenWrapped = { showWrappedScreen = true },
                 onOpenUrl = { url ->
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 },
-                onBack = { activeTab = StoreTab.HOME },
+                onBack = { navigationViewModel.navigate(StoreTab.HOME) },
             )
             StoreTab.SHIZUKU -> ExpressiveHomeScreen(
                 apps = ExtraCatalogs.shizukuApps,
@@ -746,10 +702,10 @@ fun WzyPlayApp(
                 performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
-                onOpenSearch = { activeTab = StoreTab.DISCOVER },
-                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
                 onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
@@ -776,10 +732,10 @@ fun WzyPlayApp(
                 performanceMode = performanceMode,
                 isLightTheme = themeMode == ThemeMode.LIGHT,
                 onInstallStoreUpdate = {},
-                onOpenSearch = { activeTab = StoreTab.DISCOVER },
-                onOpenUpdates = { activeTab = StoreTab.UPDATES },
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
                 onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { activeTab = StoreTab.CONFIG },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
                 onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
                 onQuickDownload = { startQuickDownload(it) },
                 onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
@@ -929,8 +885,8 @@ fun WzyPlayApp(
                 onOpenGuide = { showGuideScreen = true },
                 onBackupExport = { ProfileBackupManager.exportAndShare(context) },
                 onBackupRestore = { runCatching { backupRestorePicker.launch(arrayOf("*/*")) } },
-                onOpenTracker = { activeTab = StoreTab.UPDATES },
-                onBack = { activeTab = StoreTab.HOME },
+                onOpenTracker = { navigationViewModel.navigate(StoreTab.UPDATES) },
+                onBack = { navigationViewModel.navigate(StoreTab.HOME) },
                 onChangeMaxConcurrent = { limit ->
                     downloadGate.maxConcurrent = limit
                     WzyDownloadService.setMaxConcurrent(limit)
@@ -1055,7 +1011,7 @@ fun WzyPlayApp(
                                 )
                                 .clickable {
                                     WzySounds.tap()
-                                    activeTab = tab
+                                    navigationViewModel.navigate(tab)
                                 },
                         ) {
                             Row(
@@ -1117,15 +1073,15 @@ fun WzyPlayApp(
                 containerColor = p.surface,
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                NavigationBarItem(selected = activeTab == StoreTab.HOME, onClick = { activeTab = StoreTab.HOME }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text("Apps") })
-                NavigationBarItem(selected = activeTab == StoreTab.DISCOVER, onClick = { activeTab = StoreTab.DISCOVER }, icon = { Icon(Icons.Filled.Explore, null) }, label = { Text("Buscar") })
+                NavigationBarItem(selected = activeTab == StoreTab.HOME, onClick = { navigationViewModel.navigate(StoreTab.HOME) }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text("Apps") })
+                NavigationBarItem(selected = activeTab == StoreTab.DISCOVER, onClick = { navigationViewModel.navigate(StoreTab.DISCOVER) }, icon = { Icon(Icons.Filled.Explore, null) }, label = { Text("Buscar") })
                 NavigationBarItem(
                     selected = activeTab == StoreTab.UPDATES,
-                    onClick = { activeTab = StoreTab.UPDATES },
+                    onClick = { navigationViewModel.navigate(StoreTab.UPDATES) },
                     icon = { BadgedBox(badge = { if (updatesCount > 0) Badge { Text(updatesCount.toString()) } }) { Icon(Icons.Filled.Apps, null) } },
                     label = { Text("Meus") },
                 )
-                NavigationBarItem(selected = activeTab == StoreTab.CONFIG, onClick = { activeTab = StoreTab.CONFIG }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Config") })
+                NavigationBarItem(selected = activeTab == StoreTab.CONFIG, onClick = { navigationViewModel.navigate(StoreTab.CONFIG) }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Config") })
             }
         }
 
@@ -1159,7 +1115,7 @@ fun WzyPlayApp(
                 onOpenGuardian = { showGuardianScreen = true },
                 onOpenSettings = {
                     showAboutScreen = false
-                    activeTab = StoreTab.CONFIG
+                    navigationViewModel.navigate(StoreTab.CONFIG)
                 },
                 onOpenWrapped = { showWrappedScreen = true },
                 onOpenUrl = { url ->
@@ -1254,13 +1210,13 @@ fun WzyPlayApp(
                 onNavigateAction = { id ->
                     showGuideScreen = false
                     when (id) {
-                        "home" -> activeTab = StoreTab.HOME
+                        "home" -> navigationViewModel.navigate(StoreTab.HOME)
                         "ai" -> showAiScreen = true
                         "downloads" -> showDownloadsSheet = true
                         "releases" -> showReleasesScreen = true
                         "guardian" -> showGuardianScreen = true
                         "sweep" -> showSweepScreen = true
-                        "settings" -> activeTab = StoreTab.CONFIG
+                        "settings" -> navigationViewModel.navigate(StoreTab.CONFIG)
                         "wrapped" -> showWrappedScreen = true
                     }
                 },
@@ -1639,266 +1595,6 @@ private fun CompactAppCard(app: AppEntry, isInstalled: Boolean = false, onClick:
 }
 
 @Composable
-private fun DiscoverScreen(
-    localApps: List<AppEntry>,
-    githubApps: List<AppEntry>,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    category: String,
-    onCategoryChange: (String) -> Unit,
-    loading: Boolean,
-    errorMsg: String?,
-    onSearchSubmit: () -> Unit,
-    installed: Map<String, InstalledAppInfo>,
-    favorites: Set<String>,
-    onOpenApp: (AppEntry) -> Unit,
-) {
-    val p = LocalWzyPalette.current
-    var visibleLimit by remember(query, category) { mutableStateOf(40) }
-    val cats = listOf("Todos", "Mídia", "Utilitários", "Jogos", "Internet", "Privacidade", "Leitura", "Dev")
-
-    val localFiltered = remember(localApps, query, category) {
-        rankSearchResults(localApps, query, category)
-    }
-
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = { Text("Buscar por nome, categoria ou autor...") },
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Limpar")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f),
-            )
-            FilledIconButton(onClick = onSearchSubmit, modifier = Modifier.size(52.dp)) {
-                Icon(Icons.Filled.Search, contentDescription = "Buscar no GitHub")
-            }
-        }
-
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(cats) { cat ->
-                FilterChip(
-                    selected = category == cat,
-                    onClick = { onCategoryChange(cat) },
-                    label = { Text(cat) },
-                )
-            }
-        }
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-            if (localFiltered.isNotEmpty()) {
-                item {
-                    Text("No catálogo (${localFiltered.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                }
-                items(localFiltered.take(visibleLimit), key = { "loc_${it.id}_${it.name}" }) { app ->
-                    AppCard(
-                        app = app,
-                        isInstalled = installed.containsKey(app.packageName),
-                        isFavorite = favorites.contains(app.id.ifBlank { app.name }),
-                        onClick = { onOpenApp(app) },
-                    )
-                }
-                if (localFiltered.size > visibleLimit) {
-                    item {
-                        OutlinedButton(
-                            onClick = { visibleLimit += 40 },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Text("Carregar mais (${localFiltered.size - visibleLimit} restantes)")
-                        }
-                    }
-                }
-            }
-
-            item {
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Descoberta ao vivo (GitHub)", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    if (loading) CircularProgressIndicator(color = p.primary, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                }
-            }
-
-            if (errorMsg != null) {
-                item { Text(errorMsg, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
-            }
-
-            items(githubApps, key = { "gh_${it.id}" }) { app ->
-                AppCard(
-                    app = app,
-                    isInstalled = false,
-                    isFavorite = favorites.contains(app.id),
-                    onClick = { onOpenApp(app) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun InstalledAppsScreen(
-    apps: List<AppEntry>,
-    trackedApps: List<AppEntry>,
-    installed: Map<String, InstalledAppInfo>,
-    latestVersions: Map<String, String>,
-    history: List<DownloadRecord>,
-    onAddTrackedUrl: (String) -> Result<AppEntry>,
-    onRemoveTracked: (String) -> Unit,
-    onUpdateAll: (List<AppEntry>) -> Unit,
-    onOpenApp: (AppEntry) -> Unit,
-    onRefresh: () -> Unit,
-) {
-    val p = LocalWzyPalette.current
-    val matched = remember(apps, installed) { apps.filter { installed.containsKey(it.packageName) } }
-    val outdatedApps = remember(matched, installed, latestVersions) {
-        matched.filter { app ->
-            val inst = installed[app.packageName] ?: return@filter false
-            val available = latestVersions[app.id.ifBlank { app.packageName }] ?: app.displayVersion
-            isNewerVersion(inst.versionName, available)
-        }
-    }
-    var trackInput by remember { mutableStateOf("") }
-    var trackMsg by remember { mutableStateOf<String?>(null) }
-
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Universal repository tracker (GitHub / GitLab / Codeberg / direct APK)
-        item {
-            Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Rastrear qualquer app por link", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("Cole um link do GitHub, GitLab, Codeberg ou .apk direto para acompanhar aqui.", color = p.muted, fontSize = 12.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = trackInput,
-                            onValueChange = { trackInput = it },
-                            placeholder = { Text("https://github.com/autor/app") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(
-                            onClick = {
-                                onAddTrackedUrl(trackInput)
-                                    .onSuccess { added ->
-                                        trackMsg = "Adicionado: ${added.name} (${added.source})"
-                                        trackInput = ""
-                                    }
-                                    .onFailure { err ->
-                                        trackMsg = err.message ?: "Link inválido."
-                                    }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text("Add")
-                        }
-                    }
-                    trackMsg?.let { Text(it, color = p.primary, fontSize = 12.sp) }
-                }
-            }
-        }
-
-        if (trackedApps.isNotEmpty()) {
-            item {
-                Text("Links rastreados (${trackedApps.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            }
-            items(trackedApps, key = { "trk_${it.id}" }) { app ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = p.surface,
-                    border = BorderStroke(1.dp, p.border),
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenApp(app) },
-                ) {
-                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AppIconBox(app = app, size = 44)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(app.name, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(app.source, color = p.primary, fontSize = 11.sp)
-                        }
-                        IconButton(onClick = { onRemoveTracked(app.id) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Remover", tint = p.muted)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Apps instalados (${matched.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (outdatedApps.isNotEmpty()) {
-                        FilledTonalButton(
-                            onClick = {
-                                WzySounds.tap()
-                                onUpdateAll(outdatedApps)
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        ) {
-                            Text("Atualizar todos (${outdatedApps.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    TextButton(onClick = onRefresh) { Text("Verificar", color = p.primary) }
-                }
-            }
-        }
-
-        if (matched.isEmpty()) {
-            item {
-                Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
-                    Text("Nenhum aplicativo do catálogo está instalado neste aparelho ainda.", color = p.muted, modifier = Modifier.padding(20.dp))
-                }
-            }
-        } else {
-            items(matched, key = { it.id.ifBlank { it.name } }) { app ->
-                val instInfo = installed[app.packageName]
-                val instVer = instInfo?.versionName.orEmpty()
-                val latestVer = latestVersions[app.id.ifBlank { app.packageName }] ?: app.displayVersion
-                val hasUpdate = (app.versionCode > 0 && (instInfo?.versionCode ?: 0L) > 0L && app.versionCode > (instInfo?.versionCode ?: 0L)) ||
-                    isNewerVersion(instVer, latestVer)
-                AppCard(
-                    app = app,
-                    isInstalled = true,
-                    installedVersion = instVer,
-                    updateAvailableVersion = if (hasUpdate) latestVer else null,
-                    onClick = { onOpenApp(app) },
-                )
-            }
-        }
-
-        if (history.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(6.dp))
-                Text("Histórico de downloads (${history.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            }
-            items(history.take(12), key = { "${it.appId}_${it.timestampMs}" }) { item ->
-                Surface(shape = RoundedCornerShape(14.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("${item.appName} (${item.versionName})", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text(item.fileName, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("SHA-256: ${item.sha256.take(18)}...", color = p.primary, fontSize = 11.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ConfigScreen(
     themeMode: ThemeMode,
     accentPreset: AccentPreset,
@@ -2201,7 +1897,7 @@ internal fun AppIconBox(app: AppEntry, size: Int) {
 }
 
 @Composable
-private fun AppCard(
+internal fun AppCard(
     app: AppEntry,
     isInstalled: Boolean,
     isFavorite: Boolean = false,
