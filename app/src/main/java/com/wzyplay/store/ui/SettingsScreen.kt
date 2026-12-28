@@ -569,20 +569,11 @@ fun BentoSettingsScreen(
                     }
                     ExtraTabToggleRow(
                         "Instalação silenciosa (${detectedMode.label})",
-                        "Usa Root ou Shizuku/Sui autorizado. Sem privilégio ativo, abre o instalador seguro do Android.",
+                        "Usa Root somente quando o acesso UID 0 estiver autorizado. Shizuku ainda não instala em segundo plano; sem Root, abre o instalador Android.",
                         silentInstall,
                     ) {
                         silentInstall = !silentInstall
                         prefsLocal.setSilentInstallEnabled(silentInstall)
-                        if (silentInstall && SilentInstallBridge.isShizukuInstalled(context)) {
-                            if (SilentInstallBridge.isShizukuRunning()) {
-                                SilentInstallBridge.requestShizukuPermission()
-                            } else {
-                                runCatching {
-                                    context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")?.let { intent -> context.startActivity(intent) }
-                                }
-                            }
-                        }
                     }
                     ExtraTabToggleRow(
                         "Segunda barra na pílula (Barra dupla)",
