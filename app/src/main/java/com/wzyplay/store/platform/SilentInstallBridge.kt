@@ -9,7 +9,7 @@ import java.io.File
 enum class SilentInstallMode(val label: String) {
     STANDARD("Instalador padrão"),
     ROOT("Root (silencioso)"),
-    SHIZUKU("Shizuku detectado"),
+    SHIZUKU("Shizuku instalado (não integrado)"),
 }
 
 /**
