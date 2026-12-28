@@ -1,5 +1,6 @@
 package com.wzyplay.store.data
 
+import android.os.Build
 import kotlinx.serialization.Serializable
 
 object WzyConfig {
@@ -228,6 +229,21 @@ fun detectAbiLabel(fileName: String): String {
         "x86_64" in lower -> "x86_64"
         "x86" in lower -> "x86"
         else -> "Universal"
+    }
+}
+
+/** Returns true when an APK ABI is supported by the current Android device. */
+fun isAbiCompatibleWithDevice(label: String): Boolean {
+    if (label.equals("Universal", ignoreCase = true)) return true
+    val normalized = label.uppercase()
+    return Build.SUPPORTED_ABIS.any { abi ->
+        when {
+            normalized == "ARM64" -> abi.equals("arm64-v8a", true) || abi.equals("aarch64", true)
+            normalized == "ARMV7" -> abi.equals("armeabi-v7a", true) || abi.equals("armeabi", true)
+            normalized == "X86_64" -> abi.equals("x86_64", true)
+            normalized == "X86" -> abi.equals("x86", true)
+            else -> false
+        }
     }
 }
 
