@@ -60,6 +60,7 @@ class LocalPrefs(context: Context) {
 
     private val prefs = context.getSharedPreferences("wzyplay_prefs", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
+    private val secrets = SecureSecretStore(context)
 
     fun getFavorites(): Set<String> =
         prefs.getStringSet(KEY_FAVORITES, emptySet())?.toSet() ?: emptySet()
@@ -89,16 +90,16 @@ class LocalPrefs(context: Context) {
         prefs.edit().putString(KEY_ACCENT, preset.name).apply()
     }
 
-    fun getVirusTotalKey(): String = prefs.getString(KEY_VT_KEY, "").orEmpty()
+    fun getVirusTotalKey(): String = secrets.get(KEY_VT_KEY, KEY_VT_KEY)
 
     fun setVirusTotalKey(key: String) {
-        prefs.edit().putString(KEY_VT_KEY, key.trim()).apply()
+        check(secrets.put(KEY_VT_KEY, key.trim())) { "Não foi possível proteger a chave do VirusTotal." }
     }
 
-    fun getGithubToken(): String = prefs.getString(KEY_GH_TOKEN, "").orEmpty()
+    fun getGithubToken(): String = secrets.get(KEY_GH_TOKEN, KEY_GH_TOKEN)
 
     fun setGithubToken(token: String) {
-        prefs.edit().putString(KEY_GH_TOKEN, token.trim()).apply()
+        check(secrets.put(KEY_GH_TOKEN, token.trim())) { "Não foi possível proteger o token do GitHub." }
     }
 
     fun isCompactMode(): Boolean = prefs.getBoolean(KEY_COMPACT, false)
@@ -124,8 +125,8 @@ class LocalPrefs(context: Context) {
     fun getAiProviderName(): String = prefs.getString(KEY_AI_PROVIDER, "GEMINI").orEmpty()
     fun setAiProviderName(v: String) { prefs.edit().putString(KEY_AI_PROVIDER, v).apply() }
 
-    fun getAiKey(): String = prefs.getString(KEY_AI_KEY, "").orEmpty()
-    fun setAiKey(v: String) { prefs.edit().putString(KEY_AI_KEY, v.trim()).apply() }
+    fun getAiKey(): String = secrets.get(KEY_AI_KEY, KEY_AI_KEY)
+    fun setAiKey(v: String) { check(secrets.put(KEY_AI_KEY, v.trim())) { "Não foi possível proteger a chave da IA." } }
 
     fun getAiModel(): String = prefs.getString(KEY_AI_MODEL, "").orEmpty()
     fun setAiModel(v: String) { prefs.edit().putString(KEY_AI_MODEL, v.trim()).apply() }
@@ -187,11 +188,11 @@ class LocalPrefs(context: Context) {
     fun getRefreshMascotName(): String = prefs.getString(KEY_REFRESH_MASCOT, "CAT").orEmpty()
     fun setRefreshMascotName(name: String) { prefs.edit().putString(KEY_REFRESH_MASCOT, name).apply() }
 
-    fun getGitlabToken(): String = prefs.getString(KEY_GL_TOKEN, "").orEmpty()
-    fun setGitlabToken(token: String) { prefs.edit().putString(KEY_GL_TOKEN, token.trim()).apply() }
+    fun getGitlabToken(): String = secrets.get(KEY_GL_TOKEN, KEY_GL_TOKEN)
+    fun setGitlabToken(token: String) { check(secrets.put(KEY_GL_TOKEN, token.trim())) { "Não foi possível proteger o token do GitLab." } }
 
-    fun getCodebergToken(): String = prefs.getString(KEY_CB_TOKEN, "").orEmpty()
-    fun setCodebergToken(token: String) { prefs.edit().putString(KEY_CB_TOKEN, token.trim()).apply() }
+    fun getCodebergToken(): String = secrets.get(KEY_CB_TOKEN, KEY_CB_TOKEN)
+    fun setCodebergToken(token: String) { check(secrets.put(KEY_CB_TOKEN, token.trim())) { "Não foi possível proteger o token do Codeberg." } }
 
     fun isIncludePrereleases(): Boolean = prefs.getBoolean(KEY_PRERELEASES, false)
     fun setIncludePrereleases(v: Boolean) { prefs.edit().putBoolean(KEY_PRERELEASES, v).apply() }
