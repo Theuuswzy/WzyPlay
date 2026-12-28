@@ -171,7 +171,6 @@ fun WzyPlayApp(
     var barScale by remember { mutableStateOf(prefs.getBarScale()) }
     var aiStarEnabled by remember { mutableStateOf(prefs.isAiStarEnabled()) }
     var showPcTab by remember { mutableStateOf(prefs.isTabEnabled("pc", true)) }
-    var showTvTab by remember { mutableStateOf(prefs.isTabEnabled("tv", true)) }
     var showShizukuTab by remember { mutableStateOf(prefs.isTabEnabled("shizuku", false)) }
     var showMagiskTab by remember { mutableStateOf(prefs.isTabEnabled("magisk", false)) }
     var showOnboarding by remember { mutableStateOf(!prefs.isOnboardingDone()) }
@@ -548,9 +547,6 @@ fun WzyPlayApp(
                     it.category.equals("Ports PC", ignoreCase = true)
             }
         }
-        val tvCatalog = remember(apps) {
-            apps.filter { it.platform.equals("TV", ignoreCase = true) }.ifEmpty { ExtraCatalogs.tvApps }
-        }
 
         val outdatedList = remember(apps, installed, latestVersions, ignoredUpdates) {
             apps.filter { app ->
@@ -767,41 +763,6 @@ fun WzyPlayApp(
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = {},
             )
-            StoreTab.TV -> ExpressiveHomeScreen(
-                apps = tvCatalog,
-                discoverApps = emptyList(),
-                config = config,
-                storeUpdate = null,
-                updatingStore = false,
-                storeUpdateProgress = 0f,
-                storeUpdateMsg = null,
-                expandingIndex = false,
-                indexError = null,
-                favorites = favorites,
-                installed = installed,
-                activeDownloads = combinedDownloads,
-                updatesCount = updatesCount,
-                searchHint = "Buscar TV",
-                showOsFilters = false,
-                compactMode = compactMode,
-                modernLayout = modernLayout,
-                performanceMode = performanceMode,
-                isLightTheme = themeMode == ThemeMode.LIGHT,
-                onInstallStoreUpdate = {},
-                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
-                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
-                onOpenGuardian = { showGuardianScreen = true },
-                onOpenReleases = { showReleasesScreen = true },
-                onOpenWrapped = { showWrappedScreen = true },
-                onOpenDownloadsSheet = { showDownloadsSheet = true },
-                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
-                onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
-                onQuickDownload = { startQuickDownload(it) },
-                onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
-                onOpenInstalledApp = { openInstalledPackage(it) },
-                onOpenApp = { selectedApp = it },
-                onRetryIndex = {},
-            )
             StoreTab.ABOUT -> AboutWzyScreen(
                 adsWatched = adsWatched,
                 installedCount = installed.size,
@@ -948,7 +909,6 @@ fun WzyPlayApp(
                 pillBarStyle = pillBarStyle,
                 aiStarEnabled = aiStarEnabled,
                 showPcTab = showPcTab,
-                showTvTab = showTvTab,
                 showShizukuTab = showShizukuTab,
                 showMagiskTab = showMagiskTab,
                 adsWatched = adsWatched,
@@ -1012,7 +972,6 @@ fun WzyPlayApp(
                 onToggleExtraTab = { key ->
                     when (key) {
                         "pc" -> { showPcTab = !showPcTab; prefs.setTabEnabled("pc", showPcTab) }
-                        "tv" -> { showTvTab = !showTvTab; prefs.setTabEnabled("tv", showTvTab) }
                         "shizuku" -> { showShizukuTab = !showShizukuTab; prefs.setTabEnabled("shizuku", showShizukuTab) }
                         "magisk" -> { showMagiskTab = !showMagiskTab; prefs.setTabEnabled("magisk", showMagiskTab) }
                     }
@@ -1127,7 +1086,6 @@ fun WzyPlayApp(
                             add(Triple(StoreTab.EMULATORS, Icons.Filled.SportsEsports, "Emuladores"))
                             add(Triple(StoreTab.PORTS, Icons.Filled.Gamepad, "Ports"))
                             if (showPcTab) add(Triple(StoreTab.PC, Icons.Filled.Computer, "PC"))
-                            if (showTvTab) add(Triple(StoreTab.TV, Icons.Filled.Tv, "TV"))
                             if (showShizukuTab && !dualBarEnabled) add(Triple(StoreTab.SHIZUKU, Icons.Filled.Bolt, "Relay"))
                             if (showMagiskTab && !dualBarEnabled) add(Triple(StoreTab.MAGISK, Icons.Filled.Extension, "Magisk"))
                             add(Triple(StoreTab.ABOUT, Icons.Filled.Code, "Dev"))
