@@ -50,12 +50,34 @@ object SilentInstallBridge {
         if (!hasShizukuPermission()) Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
     }
 
-    fun hasRootBinary(): Boolean = runCatching {
-        val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        process.errorStream.bufferedReader().use { it.readText() }
-        process.waitFor() == 0 && Regex("uid=0(?:\\D|$)").containsMatchIn(output)
-    }.getOrDefault(false)
+    private const val ROOT_CACHE_MS = 60_000L
+    @Volatile private var rootCheckedAt = 0L
+    @Volatile private var rootCached = false
+
+    /**
+     * Spawns `su`, which blocks. Never call from the main thread; prefer [detectModeAsync] or
+     * [canInstallSilently]. The result is cached briefly to avoid repeated su prompts.
+     */
+    fun hasRootBinary(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - rootCheckedAt < ROOT_CACHE_MS) return rootCached
+        val granted = runCatching {
+            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            process.errorStream.bufferedReader().use { it.readText() }
+            process.waitFor() == 0 && Regex("uid=0(?:\\D|$)").containsMatchIn(output)
+        }.getOrDefault(false)
+        rootCached = granted
+        rootCheckedAt = now
+        return granted
+    }
+
+    suspend fun detectModeAsync(context: Context): SilentInstallMode =
+        withContext(Dispatchers.IO) { detectMode(context) }
+
+    /** True when Root is authorized or Shizuku is connected and authorized. Safe to call from any thread context. */
+    suspend fun canInstallSilently(context: Context): Boolean =
+        withContext(Dispatchers.IO) { hasRootBinary() || canUseShizuku(context) }
 
     fun detectMode(context: Context): SilentInstallMode = when {
         hasRootBinary() -> SilentInstallMode.ROOT
