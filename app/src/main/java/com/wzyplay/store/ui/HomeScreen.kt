@@ -169,8 +169,9 @@ fun ExpressiveHomeScreen(
 
     val categories = remember(visibleCatalog, showPortFilters) {
         if (showPortFilters) listOf("Início") else {
-            visibleCatalog.map { it.category.ifBlank { "Utilitários" } }.distinct().sorted()
+            visibleCatalog.map { it.category.ifBlank { "Utilitários" } }.distinct()
                 .filterNot { it.equals("Ports & Jogos", ignoreCase = true) }
+                .sortedWith(compareBy<String> { if (it.equals("Apps modificados", ignoreCase = true)) 0 else 1 }.thenBy { it })
                 .let { listOf("Início") + it }
         }
     }
@@ -200,7 +201,12 @@ fun ExpressiveHomeScreen(
         }
     }
 
-    val featured = remember(visibleCatalog) { visibleCatalog.filter { it.featured }.ifEmpty { visibleCatalog.take(5) }.take(5) }
+    val featured = remember(visibleCatalog) {
+        visibleCatalog.filter { it.featured }
+            .sortedWith(compareByDescending<AppInfo> { it.category.equals("Apps modificados", ignoreCase = true) }.thenByDescending { it.stars })
+            .ifEmpty { visibleCatalog.take(5) }
+            .take(5)
+    }
     val recommended = remember(visibleCatalog) { visibleCatalog.take(14) }
     val catCounts = remember(visibleCatalog) {
         visibleCatalog.groupingBy { it.category.ifBlank { "Utilitários" } }
