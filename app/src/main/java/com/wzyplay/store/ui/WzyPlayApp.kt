@@ -525,6 +525,9 @@ fun WzyPlayApp(
         val androidApps = remember(apps) {
             apps.filter { it.platform.isBlank() || it.platform.equals("Android", ignoreCase = true) }
         }
+        val favoriteCatalog = remember(apps, favorites) {
+            apps.filter { favorites.contains(it.id.ifBlank { it.name }) }
+        }
         val pcCatalog = remember(apps) {
             apps.filter {
                 it.platform.equals("PC", true) ||
@@ -609,6 +612,43 @@ fun WzyPlayApp(
                 onOpenApp = { selectedApp = it },
                 onRetryIndex = { refresh(force = true) },
                 onDockVisibleChange = { dockVisible = it },
+            )
+            StoreTab.WISHLIST -> ExpressiveHomeScreen(
+                apps = favoriteCatalog,
+                discoverApps = emptyList(),
+                config = config,
+                storeUpdate = null,
+                updatingStore = false,
+                storeUpdateProgress = 0f,
+                storeUpdateMsg = null,
+                expandingIndex = false,
+                indexError = null,
+                favorites = favorites,
+                customPacks = customPacks,
+                installed = installed,
+                activeDownloads = combinedDownloads,
+                updatesCount = 0,
+                searchHint = "Buscar na sua lista de desejos...",
+                compactMode = compactMode,
+                modernLayout = modernLayout,
+                performanceMode = performanceMode,
+                isLightTheme = themeMode == ThemeMode.LIGHT,
+                onInstallStoreUpdate = {},
+                onOpenSearch = { navigationViewModel.navigate(StoreTab.DISCOVER) },
+                onOpenUpdates = { navigationViewModel.navigate(StoreTab.UPDATES) },
+                onOpenGuardian = { showGuardianScreen = true },
+                onOpenReleases = { showReleasesScreen = true },
+                onOpenWrapped = { showWrappedScreen = true },
+                onOpenPack = { activePackSheet = it },
+                onCreatePack = { showCreatePackSheet = true },
+                onOpenDownloadsSheet = { showDownloadsSheet = true },
+                onOpenSettings = { navigationViewModel.navigate(StoreTab.CONFIG) },
+                onOpenSubmitApp = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WzyConfig.SUBMIT_APP_URL))) } },
+                onQuickDownload = { startQuickDownload(it) },
+                onToggleFavorite = { app -> favorites = prefs.toggleFavorite(app.id.ifBlank { app.name }) },
+                onOpenInstalledApp = { openInstalledPackage(it) },
+                onOpenApp = { selectedApp = it },
+                onRetryIndex = { refresh(force = true) },
             )
             StoreTab.EMULATORS -> ExpressiveHomeScreen(
                 apps = emulatorCatalog,
@@ -1080,6 +1120,7 @@ fun WzyPlayApp(
                     } else {
                         buildList {
                             add(Triple(StoreTab.HOME, Icons.Filled.Android, "Apps"))
+                            add(Triple(StoreTab.WISHLIST, Icons.Filled.BookmarkBorder, "Desejos"))
                             add(Triple(StoreTab.EMULATORS, Icons.Filled.SportsEsports, "Emuladores"))
                             add(Triple(StoreTab.PORTS, Icons.Filled.Gamepad, "Ports"))
                             if (showPcTab) add(Triple(StoreTab.PC, Icons.Filled.Computer, "PC"))
