@@ -86,6 +86,9 @@ import com.wzyplay.store.platform.VirusTotalClient
 import com.wzyplay.store.platform.WzyDownloadNotifier
 import com.wzyplay.store.platform.WzyDownloadService
 import com.wzyplay.store.platform.WzySounds
+import com.wzyplay.store.ui.viewmodel.CatalogViewModel
+import com.wzyplay.store.ui.viewmodel.CatalogViewModelFactory
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -134,24 +137,29 @@ fun WzyPlayApp(
     val repo = remember { CatalogRepository(context) }
     val prefs = remember { LocalPrefs(context) }
     val trackedStore = remember { TrackedReposStore(context) }
+    val catalogViewModel: CatalogViewModel = viewModel(factory = CatalogViewModelFactory(repo))
+    val catalogState by catalogViewModel.uiState.collectAsState()
+    val apps = catalogState.apps
+    val config = catalogState.config
+    val storeUpdate = catalogState.storeUpdate
+    val installed = catalogState.installed
+    val latestVersions = catalogState.latestVersions
+    val loading = catalogState.loading
+    val expandingIndex = catalogState.expandingIndex
+    val indexError = catalogState.indexError
+    val discoverApps = catalogState.discoverApps
+    val discoverLoading = catalogState.discoverLoading
+    val discoverError = catalogState.discoverError
 
     var activeTab by remember { mutableStateOf(StoreTab.HOME) }
-    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     var trackedApps by remember { mutableStateOf(trackedStore.getAll()) }
-    var config by remember { mutableStateOf(StoreConfig()) }
-    var storeUpdate by remember { mutableStateOf<ResolvedApk?>(null) }
     var updatingStore by remember { mutableStateOf(false) }
     var storeUpdateProgress by remember { mutableStateOf(0f) }
     var storeUpdateMsg by remember { mutableStateOf<String?>(null) }
 
-    var installed by remember { mutableStateOf<Map<String, InstalledAppInfo>>(emptyMap()) }
-    var latestVersions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var favorites by remember { mutableStateOf(prefs.getFavorites()) }
     var history by remember { mutableStateOf(prefs.getHistory()) }
 
-    var loading by remember { mutableStateOf(true) }
-    var expandingIndex by remember { mutableStateOf(false) }
-    var indexError by remember { mutableStateOf<String?>(null) }
     var selectedApp by remember { mutableStateOf<AppEntry?>(null) }
 
     var compactMode by remember { mutableStateOf(prefs.isCompactMode()) }
@@ -290,19 +298,9 @@ fun WzyPlayApp(
     // Live GitHub discovery state
     var discoverQuery by remember { mutableStateOf("") }
     var discoverCategory by remember { mutableStateOf("Todos") }
-    var discoverApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
-    var discoverLoading by remember { mutableStateOf(false) }
-    var discoverError by remember { mutableStateOf<String?>(null) }
 
     fun loadDiscovery(query: String, category: String) {
-        scope.launch {
-            discoverLoading = true
-            discoverError = null
-            repo.discoverGithubApps(query, category)
-                .onSuccess { discoverApps = it }
-                .onFailure { discoverError = it.message ?: "Erro ao buscar no GitHub." }
-            discoverLoading = false
-        }
+        catalogViewModel.searchDiscovery(query, category)
     }
 
     fun triggerStoreUpdate(target: ResolvedApk) {
@@ -327,41 +325,8 @@ fun WzyPlayApp(
         }
     }
 
-    fun checkInstalledUpdates(list: List<AppEntry>, instMap: Map<String, InstalledAppInfo>) {
-        scope.launch {
-            val matched = list.filter { instMap.containsKey(it.packageName) }
-            val resolvedMap = latestVersions.toMutableMap()
-            for (app in matched) {
-                repo.resolveLatestApk(app).onSuccess { rel ->
-                    if (rel.versionName.isNotBlank()) {
-                        resolvedMap[app.id.ifBlank { app.packageName }] = rel.versionName
-                    }
-                }
-            }
-            latestVersions = resolvedMap
-        }
-    }
-
     fun refresh(force: Boolean) {
-        scope.launch {
-            loading = true
-            indexError = null
-            val cfg = repo.loadConfig()
-            config = cfg
-            storeUpdate = repo.checkSelfUpdate(cfg, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
-            repo.loadCatalog(forceRefresh = force)
-                .onSuccess { list ->
-                    apps = list
-                    val instMap = repo.getInstalledAppsMap(list.map { it.packageName })
-                    installed = instMap
-                    checkInstalledUpdates(list, instMap)
-                }
-                .onFailure { err ->
-                    indexError = err.message ?: "Erro ao carregar catálogo."
-                }
-            loading = false
-            expandingIndex = false
-        }
+        catalogViewModel.refresh(force, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
     }
 
     LaunchedEffect(Unit) {
@@ -393,7 +358,7 @@ fun WzyPlayApp(
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (apps.isNotEmpty()) {
-                    installed = repo.getInstalledAppsMap(apps.map { it.packageName })
+                    catalogViewModel.refreshInstalledApps(apps.map { it.packageName })
                 }
             }
         }
