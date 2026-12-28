@@ -1,56 +1,156 @@
 package com.wzyplay.store.platform
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 import java.io.File
+import kotlin.coroutines.resume
 
 enum class SilentInstallMode(val label: String) {
     STANDARD("Instalador padrão"),
     ROOT("Root autorizado"),
-    SHIZUKU("Shizuku instalado (instalação ainda não integrada)"),
+    SHIZUKU("Shizuku autorizado"),
+    SHIZUKU_PENDING("Shizuku aguardando autorização"),
 }
 
 /**
- * Instalação privilegiada é tentada somente quando o comando su comprova UID 0.
- * Shizuku é identificado apenas como instalado; sua API de instalação ainda não
- * está integrada, portanto o fluxo padrão do Android permanece como fallback.
+ * Instalação privilegiada usa Root quando UID 0 está realmente autorizado;
+ * caso contrário, usa um UserService do Shizuku com permissão concedida.
  */
 object SilentInstallBridge {
+    private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+    private const val SHIZUKU_PERMISSION_REQUEST = 7301
 
-    fun isShizukuInstalled(context: android.content.Context): Boolean = runCatching {
-        context.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0)
+    fun isShizukuInstalled(context: Context): Boolean = runCatching {
+        context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
         true
     }.getOrDefault(false)
+
+    fun isShizukuBinderAvailable(): Boolean = runCatching {
+        Shizuku.pingBinder()
+    }.getOrDefault(false)
+
+    fun hasShizukuPermission(): Boolean = runCatching {
+        Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    }.getOrDefault(false)
+
+    fun canUseShizuku(context: Context): Boolean =
+        isShizukuInstalled(context) && isShizukuBinderAvailable() && hasShizukuPermission()
+
+    fun requestShizukuPermission(): Result<Unit> = runCatching {
+        check(isShizukuBinderAvailable()) {
+            "Abra o Shizuku e inicie o serviço antes de autorizar o WzyPlay."
+        }
+        if (!hasShizukuPermission()) Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST)
+    }
 
     fun hasRootBinary(): Boolean = runCatching {
         val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
         val output = process.inputStream.bufferedReader().use { it.readText() }
-        val error = process.errorStream.bufferedReader().use { it.readText() }
-        process.waitFor() == 0 && output.contains("uid=0") && error.isBlank()
+        process.errorStream.bufferedReader().use { it.readText() }
+        process.waitFor() == 0 && Regex("uid=0(?:\\D|$)").containsMatchIn(output)
     }.getOrDefault(false)
 
-    fun detectMode(context: android.content.Context): SilentInstallMode = when {
+    fun detectMode(context: Context): SilentInstallMode = when {
         hasRootBinary() -> SilentInstallMode.ROOT
-        isShizukuInstalled(context) -> SilentInstallMode.SHIZUKU
+        canUseShizuku(context) -> SilentInstallMode.SHIZUKU
+        isShizukuInstalled(context) -> SilentInstallMode.SHIZUKU_PENDING
         else -> SilentInstallMode.STANDARD
     }
 
-    suspend fun trySilentInstallApk(apkFile: File): Result<String> =
+    suspend fun trySilentInstallApk(context: Context, apkFile: File): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
-                if (!apkFile.exists()) error("Arquivo APK não encontrado.")
-                if (!hasRootBinary()) error("Root não está autorizado para o WzyPlay.")
-                val command = "pm install -r -d ${shellQuote(apkFile.absolutePath)}"
-                val process = Runtime.getRuntime().exec(arrayOf("su", "-c", command))
-                val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-                val errorOutput = process.errorStream.bufferedReader().use { it.readText() }.trim()
-                val exitCode = process.waitFor()
-                if (exitCode == 0 && output.contains("Success", ignoreCase = true)) {
-                    "Instalado silenciosamente!"
+                require(apkFile.isFile && apkFile.canRead()) { "Arquivo APK não encontrado ou sem permissão de leitura." }
+                require(apkFile.length() > 0L) { "O arquivo APK está vazio." }
+
+                if (hasRootBinary()) {
+                    installWithRoot(apkFile)
                 } else {
-                    error(errorOutput.ifBlank { output.ifBlank { "O instalador privilegiado não confirmou a instalação." } })
+                    installWithShizuku(context, apkFile)
                 }
             }
+        }
+
+    private fun installWithRoot(apkFile: File): String {
+        val command = "pm install -r -d ${shellQuote(apkFile.absolutePath)}"
+        val process = Runtime.getRuntime().exec(arrayOf("su", "-c", command))
+        val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+        val errorOutput = process.errorStream.bufferedReader().use { it.readText() }.trim()
+        val exitCode = process.waitFor()
+        if (exitCode == 0 && output.contains("Success", ignoreCase = true)) {
+            return "Instalado silenciosamente via Root."
+        }
+        error(errorOutput.ifBlank { output.ifBlank { "O instalador Root não confirmou a instalação." } })
+    }
+
+    private suspend fun installWithShizuku(context: Context, apkFile: File): String =
+        suspendCancellableCoroutine { continuation ->
+            if (!isShizukuInstalled(context)) {
+                continuation.resumeWith(Result.failure(IllegalStateException("Shizuku não está instalado.")))
+                return@suspendCancellableCoroutine
+            }
+            if (!isShizukuBinderAvailable()) {
+                continuation.resumeWith(Result.failure(IllegalStateException("Abra o Shizuku e inicie o serviço.")))
+                return@suspendCancellableCoroutine
+            }
+            if (!hasShizukuPermission()) {
+                continuation.resumeWith(Result.failure(IllegalStateException("Autorize o WzyPlay no Shizuku nas configurações.")))
+                return@suspendCancellableCoroutine
+            }
+
+            val args = Shizuku.UserServiceArgs(
+                ComponentName(context, ShizukuInstallUserService::class.java)
+            )
+                .daemon(false)
+                .processNameSuffix("apk_install")
+                .debuggable(false)
+                .version(com.wzyplay.store.BuildConfig.VERSION_CODE)
+
+            lateinit var connection: android.content.ServiceConnection
+            fun unbind() {
+                runCatching { Shizuku.unbindUserService(args, connection, true) }
+            }
+
+            connection = object : android.content.ServiceConnection {
+                override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                    if (!continuation.isActive) {
+                        unbind()
+                        return
+                    }
+                    val result = runCatching {
+                        val service = IShizukuInstallService.Stub.asInterface(binder)
+                            ?: error("Serviço de instalação Shizuku indisponível.")
+                        val descriptor = ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                        val response = service.installApk(descriptor, apkFile.length())
+                        if (!response.startsWith("SUCCESS:")) {
+                            error(response.removePrefix("FAILURE:").trim().ifBlank { "Falha na instalação via Shizuku." })
+                        }
+                        "Instalado silenciosamente via Shizuku."
+                    }
+                    unbind()
+                    if (continuation.isActive) continuation.resume(result)
+                }
+
+                override fun onServiceDisconnected(name: ComponentName) {
+                    if (continuation.isActive) {
+                        continuation.resume(Result.failure(IllegalStateException("A conexão com o serviço Shizuku foi encerrada.")))
+                    }
+                }
+            }
+
+            continuation.invokeOnCancellation { unbind() }
+            runCatching { Shizuku.bindUserService(args, connection) }
+                .onFailure {
+                    unbind()
+                    if (continuation.isActive) continuation.resume(Result.failure(it))
+                }
         }
 
     private fun shellQuote(value: String): String =
