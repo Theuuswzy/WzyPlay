@@ -11,6 +11,8 @@ import com.wzyplay.store.data.StoreConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,7 +92,9 @@ class CatalogViewModel(
                     it.copy(indexError = error.message ?: "Erro ao carregar catálogo.")
                 }
             } finally {
-                _uiState.update { it.copy(loading = false, expandingIndex = false) }
+                if (currentCoroutineContext().isActive) {
+                    _uiState.update { it.copy(loading = false, expandingIndex = false) }
+                }
             }
         }
     }
@@ -123,7 +127,9 @@ class CatalogViewModel(
                     it.copy(discoverError = error.message ?: "Erro ao buscar no GitHub.")
                 }
             } finally {
-                _uiState.update { it.copy(discoverLoading = false) }
+                if (currentCoroutineContext().isActive) {
+                    _uiState.update { it.copy(discoverLoading = false) }
+                }
             }
         }
     }
