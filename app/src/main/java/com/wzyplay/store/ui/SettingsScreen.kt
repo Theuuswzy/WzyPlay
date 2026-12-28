@@ -579,7 +579,7 @@ fun BentoSettingsScreen(
                                 SilentInstallBridge.requestShizukuPermission()
                             } else {
                                 runCatching {
-                                    context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")?.let(context::startActivity)
+                                    context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")?.let { intent -> context.startActivity(intent) }
                                 }
                             }
                         }
