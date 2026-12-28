@@ -62,6 +62,13 @@ class LocalPrefs(context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
     private val secrets = SecureSecretStore(context)
 
+    init {
+        // Migrate all legacy plaintext credentials before the preferences can be backed up.
+        listOf(KEY_VT_KEY, KEY_GH_TOKEN, KEY_AI_KEY, KEY_GL_TOKEN, KEY_CB_TOKEN).forEach { key ->
+            secrets.get(key, key)
+        }
+    }
+
     fun getFavorites(): Set<String> =
         prefs.getStringSet(KEY_FAVORITES, emptySet())?.toSet() ?: emptySet()
 
