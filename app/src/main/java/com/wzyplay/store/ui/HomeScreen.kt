@@ -122,6 +122,7 @@ fun ExpressiveHomeScreen(
     searchHint: String = "Buscar aplicativos...",
     showOsFilters: Boolean = false,
     showPortFilters: Boolean = false,
+    initialFavoritesOnly: Boolean = false,
     compactMode: Boolean,
     modernLayout: Boolean,
     performanceMode: Boolean,
@@ -149,11 +150,11 @@ fun ExpressiveHomeScreen(
     var selectedCategory by remember { mutableStateOf("Início") }
     var selectedOs by remember { mutableStateOf("Todos os sistemas") }
     var selectedPortPlatform by remember { mutableStateOf("Android") }
-    var onlyFavorites by remember { mutableStateOf(false) }
+    var onlyFavorites by remember(initialFavoritesOnly) { mutableStateOf(initialFavoritesOnly) }
     var onlyInstalled by remember { mutableStateOf(false) }
     var sortOption by remember { mutableStateOf(SortOption.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var visibleLimit by remember(selectedCategory, selectedOs, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
+    var visibleLimit by remember(selectedCategory, selectedOs, selectedPortPlatform, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
 
     val visibleCatalog = remember(apps, hiddenApps, showPortFilters, selectedPortPlatform) {
         val visible = if (hiddenApps.isEmpty()) apps else apps.filterNot { hiddenApps.contains(it.id.ifBlank { it.name }) }
