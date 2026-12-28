@@ -128,8 +128,9 @@ object SilentInstallBridge {
                         val result = runCatching {
                             val service = IShizukuInstallService.Stub.asInterface(binder)
                                 ?: error("Serviço de instalação Shizuku indisponível.")
-                            val descriptor = ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY)
-                            val response = service.installApk(descriptor, apkFile.length())
+                            val response = ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                                service.installApk(descriptor, apkFile.length())
+                            }
                             if (!response.startsWith("SUCCESS:")) {
                                 error(response.removePrefix("FAILURE:").trim().ifBlank { "Falha na instalação via Shizuku." })
                             }
@@ -141,6 +142,7 @@ object SilentInstallBridge {
                 }
 
                 override fun onServiceDisconnected(name: ComponentName) {
+                    unbind()
                     if (continuation.isActive) {
                         continuation.resumeWith(Result.failure(IllegalStateException("A conexão com o serviço Shizuku foi encerrada.")))
                     }
