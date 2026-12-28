@@ -1,7 +1,9 @@
 package com.wzyplay.store.ui
 
 import com.wzyplay.store.platform.SilentInstallBridge
+import com.wzyplay.store.platform.SilentInstallMode
 import com.wzyplay.store.platform.UpdateCheckWorker
+import kotlinx.coroutines.launch
 
 import android.content.Intent
 import android.os.Environment
@@ -554,12 +556,14 @@ fun BentoSettingsScreen(
                 var bgCheck by remember { mutableStateOf(prefsLocal.isBgUpdateCheckEnabled()) }
                 var silentInstall by remember { mutableStateOf(prefsLocal.isSilentInstallEnabled()) }
                 var dualBar by remember { mutableStateOf(prefsLocal.isDualBarEnabled()) }
-                var detectedMode by remember { mutableStateOf(SilentInstallBridge.detectMode(context)) }
+                var detectedMode by remember { mutableStateOf(SilentInstallMode.STANDARD) }
                 var shizukuMessage by remember { mutableStateOf<String?>(null) }
+                val modeScope = rememberCoroutineScope()
+                LaunchedEffect(Unit) { detectedMode = SilentInstallBridge.detectModeAsync(context) }
                 DisposableEffect(context) {
                     val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
                         if (requestCode == SilentInstallBridge.SHIZUKU_PERMISSION_REQUEST_CODE) {
-                            detectedMode = SilentInstallBridge.detectMode(context)
+                            modeScope.launch { detectedMode = SilentInstallBridge.detectModeAsync(context) }
                             shizukuMessage = if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                                 "WzyPlay autorizado no Shizuku."
                             } else {
@@ -620,7 +624,7 @@ fun BentoSettingsScreen(
                                 } else {
                                     SilentInstallBridge.requestShizukuPermission()
                                         .onFailure { shizukuMessage = it.message }
-                                    detectedMode = SilentInstallBridge.detectMode(context)
+                                    modeScope.launch { detectedMode = SilentInstallBridge.detectModeAsync(context) }
                                 }
                             },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),

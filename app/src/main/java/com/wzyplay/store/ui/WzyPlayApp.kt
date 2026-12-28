@@ -204,6 +204,9 @@ fun WzyPlayApp(
         WzyDownloadService.setMaxConcurrent(prefs.getMaxConcurrentDownloads())
         UpdateCheckWorker.syncSchedule(context, prefs.isBgUpdateCheckEnabled(), wifiOnly)
     }
+    LaunchedEffect(serviceDownloads) {
+        history = prefs.getHistory()
+    }
     val activeJobs = remember { mutableMapOf<String, Job>() }
     val downloadGate = remember { DownloadQueueGate(prefs.getMaxConcurrentDownloads()) }
     var dismissedNotice by remember { mutableStateOf(prefs.getDismissedAnnouncement()) }
@@ -514,7 +517,8 @@ fun WzyPlayApp(
                 history = emptyList()
             },
             onRedownload = { appId ->
-                apps.firstOrNull { it.id == appId || it.name == appId }?.let { startQuickDownload(it) }
+                val allKnown = apps + ExtraCatalogs.pcApps + ExtraCatalogs.shizukuApps + ExtraCatalogs.magiskModules + trackedApps
+                allKnown.firstOrNull { it.id == appId || it.name == appId }?.let { startQuickDownload(it) }
             },
             onDismiss = { showDownloadsSheet = false },
         )
@@ -1281,6 +1285,8 @@ fun WzyPlayApp(
             WrappedScreen(
                 apps = apps,
                 history = history,
+                totalDownloads = prefs.getTotalDownloads(),
+                appDownloadCounts = prefs.getAppDownloadCounts(),
                 favorites = favorites,
                 installed = installed,
                 adsWatched = adsWatched,
@@ -2384,9 +2390,9 @@ private fun AppDetailScreen(
                                         ),
                                     )
                                     val prefsLocal = LocalPrefs(context)
-                                    val silentDone = if (prefsLocal.isSilentInstallEnabled() && SilentInstallBridge.hasRootBinary() && dl.file.name.endsWith(".apk", ignoreCase = true)) {
+                                    val silentDone = if (prefsLocal.isSilentInstallEnabled() && dl.file.name.endsWith(".apk", ignoreCase = true) && SilentInstallBridge.canInstallSilently(context)) {
                                         statusText = "Instalando silenciosamente..."
-                                        SilentInstallBridge.trySilentInstallApk(dl.file).onSuccess { msg ->
+                                        SilentInstallBridge.trySilentInstallApk(context, dl.file).onSuccess { msg ->
                                             statusText = msg
                                             WzySounds.success()
                                         }.isSuccess

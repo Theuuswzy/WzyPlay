@@ -127,6 +127,8 @@ private fun shareWrappedCard(
 fun WrappedScreen(
     apps: List<AppEntry>,
     history: List<DownloadRecord>,
+    totalDownloads: Int = history.size,
+    appDownloadCounts: Map<String, Int> = emptyMap(),
     favorites: Set<String>,
     installed: Map<String, InstalledAppInfo>,
     adsWatched: Int,
@@ -147,8 +149,14 @@ fun WrappedScreen(
             ?.key ?: "Utilitários"
     }
 
-    val topDownloadedApp = remember(history) {
-        history.groupingBy { it.appName }.eachCount().maxByOrNull { it.value }?.key
+    val effectiveDownloads = maxOf(totalDownloads, history.size)
+    val topDownloadedApp = remember(history, appDownloadCounts, apps) {
+        val byId = appDownloadCounts.maxByOrNull { it.value }?.key
+        val resolvedName = byId?.let { id ->
+            apps.firstOrNull { it.id == id || it.name == id }?.name
+                ?: history.firstOrNull { it.appId == id }?.appName
+        }
+        resolvedName ?: history.groupingBy { it.appName }.eachCount().maxByOrNull { it.value }?.key
     }
 
     Scaffold(
@@ -198,7 +206,7 @@ fun WrappedScreen(
                             )
                             Spacer(Modifier.height(6.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                WrappedStatBox("${history.size}", "Downloads", Modifier.weight(1f))
+                                WrappedStatBox("$effectiveDownloads", "Downloads", Modifier.weight(1f))
                                 WrappedStatBox("${installed.size}", "Instalados", Modifier.weight(1f))
                                 WrappedStatBox("${favorites.size}", "Favoritos", Modifier.weight(1f))
                             }
@@ -225,7 +233,7 @@ fun WrappedScreen(
                         shareWrappedCard(
                             context = context,
                             accentArgb = p.primary.toArgb(),
-                            downloads = history.size,
+                            downloads = effectiveDownloads,
                             installedCount = installed.size,
                             favoritesCount = favorites.size,
                             topCategory = topCategory,

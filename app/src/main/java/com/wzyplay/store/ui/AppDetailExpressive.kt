@@ -305,7 +305,7 @@ fun ExpressiveAppDetailScreen(
         scope.launch {
             WzySounds.tap()
             val prefsLocal = LocalPrefs(context)
-            val silentDone = if (prefsLocal.isSilentInstallEnabled() && (SilentInstallBridge.hasRootBinary() || SilentInstallBridge.canUseShizuku(context)) && file.name.endsWith(".apk", ignoreCase = true)) {
+            val silentDone = if (prefsLocal.isSilentInstallEnabled() && file.name.endsWith(".apk", ignoreCase = true) && SilentInstallBridge.canInstallSilently(context)) {
                 SilentInstallBridge.trySilentInstallApk(context, file).onSuccess {
                     WzySounds.success()
                     runCatching { file.delete() }
