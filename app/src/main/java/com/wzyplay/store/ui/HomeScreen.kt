@@ -782,11 +782,9 @@ fun ExpressiveHomeScreen(
             // 6. Rich Tall Colorful "Recomendados para Você" Cards with Centered Icon Halo
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        "Recomendados para Você",
-                        color = p.text,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 21.sp,
+                    WzySectionHeading(
+                        title = "Recomendados para você",
+                        subtitle = "Sugestões locais com base nos seus favoritos e apps ainda não instalados",
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     LazyRow(
@@ -798,6 +796,7 @@ fun ExpressiveHomeScreen(
                             val tint = cardTints[idx % cardTints.size]
                             val onCard = if (isLightTheme) p.text else Color.White
                             val onCardMuted = if (isLightTheme) p.muted else Color.White.copy(alpha = 0.72f)
+                            WzyReveal(delayMillis = (idx % 7) * 24) {
                             Surface(
                                 shape = RoundedCornerShape(26.dp),
                                 color = tint,
@@ -826,6 +825,7 @@ fun ExpressiveHomeScreen(
                                         Text(app.category, color = onCardMuted, fontSize = 12.sp, maxLines = 1)
                                     }
                                 }
+                            }
                             }
                         }
                     }
