@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
@@ -86,7 +87,6 @@ class WzyDownloadService : Service() {
         fileName: String,
         wifiOnly: Boolean,
     ) {
-        queueStore.put(PendingDownload(appId, appName, versionName, url, fileName, wifiOnly))
         updateList { it.filterNot { d -> d.appId == appId } + ActiveDownload(appId, appName, fileName, 0f, "Na fila") }
 
         var lastPersistedProgress = -1f
@@ -116,6 +116,7 @@ class WzyDownloadService : Service() {
                         runCatching { mgr.notify(FG_ID, buildForegroundNotification("Baixando $appName ($pct%)", pct)) }
                     },
                 ).onSuccess { dl ->
+                    coroutineContext.ensureActive()
                     queueStore.remove(appId)
                     WzySounds.success()
                     WzyDownloadNotifier.showComplete(applicationContext, appId, appName)
@@ -137,6 +138,7 @@ class WzyDownloadService : Service() {
             }
         }
         jobs.put(appId, job)?.cancel()
+        queueStore.put(PendingDownload(appId, appName, versionName, url, fileName, wifiOnly))
         job.start()
     }
 
