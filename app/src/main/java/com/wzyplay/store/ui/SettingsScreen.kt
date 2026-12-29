@@ -317,8 +317,8 @@ fun BentoSettingsScreen(
             item {
                 SettingsGroupCard("Desempenho e economia") {
                     ExtraTabToggleRow(
-                        "Modo Desempenho",
-                        "Reduz animações automáticas para celulares mais simples e economia de bateria",
+                        "Modo Desempenho / Movimento reduzido",
+                        "Reduz animações e efeitos decorativos em todo o WzyPlay para priorizar fluidez e acessibilidade",
                         performanceMode,
                         onTogglePerformanceMode,
                     )
