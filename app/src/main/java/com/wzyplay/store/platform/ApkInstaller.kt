@@ -80,8 +80,7 @@ object ApkInstaller {
                 val total = rangeTotal ?: if (resumed && contentLen > 0L) existingBytes + contentLen else contentLen
                 var downloaded = if (resumed) existingBytes else 0L
 
-                val mode = if (resumed) "rw" else "rw"
-                RandomAccessFile(part, mode).use { raf ->
+                RandomAccessFile(part, "rw").use { raf ->
                     if (resumed) {
                         raf.seek(existingBytes)
                     } else {

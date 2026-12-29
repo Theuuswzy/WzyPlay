@@ -48,7 +48,7 @@ object BundleInstaller {
                     installBundleSession(context, file)
                 } else {
                     require(file.extension.equals("apk", ignoreCase = true)) {
-                        "Formato não suportado para instalação: .\${file.extension}"
+                        "Formato não suportado para instalação: .${file.extension}"
                     }
                     try {
                         installSingleApkSession(context, file)
@@ -88,10 +88,10 @@ object BundleInstaller {
                 .filter { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }
                 .toList()
             require(entries.isNotEmpty()) {
-                "Nenhum APK encontrado dentro do pacote \${bundleFile.name}."
+                "Nenhum APK encontrado dentro do pacote ${bundleFile.name}."
             }
             require(entries.size <= MAX_APK_ENTRIES) {
-                "O pacote contém APKs demais (\${entries.size})."
+                "O pacote contém APKs demais (${entries.size})."
             }
 
             val names = entries.map { entry ->

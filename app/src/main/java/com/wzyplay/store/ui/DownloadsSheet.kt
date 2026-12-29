@@ -169,7 +169,7 @@ fun DownloadsBottomSheet(
                         modifier = Modifier.heightIn(max = 390.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(activeDownloads, key = { "active_\${it.appId}" }) { download ->
+                        items(activeDownloads, key = { "active_${it.appId}" }) { download ->
                             ActiveDownloadCard(download = download, onCancel = { onCancel(download.appId) })
                         }
                     }
@@ -191,7 +191,7 @@ fun DownloadsBottomSheet(
                         modifier = Modifier.heightIn(max = 390.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
-                        items(history.take(30), key = { "history_\${it.appId}_\${it.timestampMs}" }) { record ->
+                        items(history.take(30), key = { "history_${it.appId}_${it.timestampMs}" }) { record ->
                             HistoryDownloadCard(record = record, onRedownload = { onRedownload(record.appId) })
                         }
                     }
@@ -232,7 +232,7 @@ private fun ActiveDownloadCard(download: ActiveDownload, onCancel: () -> Unit) {
     val p = LocalWzyPalette.current
     val progress by animateFloatAsState(
         targetValue = download.progress.coerceIn(0f, 1f),
-        label = "downloadProgress_\${download.appId}",
+        label = "downloadProgress_${download.appId}",
     )
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -250,7 +250,7 @@ private fun ActiveDownloadCard(download: ActiveDownload, onCancel: () -> Unit) {
                     Text(download.appName, color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(download.fileName, color = p.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text("\${(progress * 100).toInt()}%", color = p.primary, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                Text("${(progress * 100).toInt()}%", color = p.primary, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                 IconButton(onClick = onCancel) {
                     Icon(Icons.Filled.Close, contentDescription = "Cancelar download", tint = p.muted)
                 }
@@ -285,14 +285,14 @@ private fun HistoryDownloadCard(record: DownloadRecord, onRedownload: () -> Unit
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(record.appName, color = p.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Versão \${record.versionName} • \${record.fileName}", color = p.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Versão ${record.versionName} • ${record.fileName}", color = p.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale("pt", "BR")).format(Date(record.timestampMs)),
+                    SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale.forLanguageTag("pt-BR")).format(Date(record.timestampMs)),
                     color = p.muted,
                     fontSize = 10.sp,
                 )
                 if (record.sha256.isNotBlank()) {
-                    Text("SHA-256: \${record.sha256.take(16)}…", color = p.primary, fontSize = 9.sp)
+                    Text("SHA-256: ${record.sha256.take(16)}…", color = p.primary, fontSize = 9.sp)
                 }
             }
             FilledTonalButton(
