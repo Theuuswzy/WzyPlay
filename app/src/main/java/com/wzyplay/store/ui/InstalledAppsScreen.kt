@@ -122,6 +122,27 @@ internal fun InstalledAppsScreen(
     var trackMsg by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            WzyReveal {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = p.heroStart,
+                    border = BorderStroke(1.dp, p.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WzySectionHeading(
+                            title = "Sua biblioteca",
+                            subtitle = "${matched.size} apps do catálogo instalados • ${outdatedApps.size} atualizações disponíveis",
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WzyInfoChip("Instalados: ${matched.size}")
+                            WzyInfoChip("Atualizações: ${outdatedApps.size}", tint = if (outdatedApps.isNotEmpty()) p.primary else p.muted)
+                        }
+                    }
+                }
+            }
+        }
         // Universal repository tracker (GitHub / GitLab / Codeberg / direct APK)
         item {
             Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
@@ -160,7 +181,7 @@ internal fun InstalledAppsScreen(
 
         if (trackedApps.isNotEmpty()) {
             item {
-                Text("Links rastreados (${trackedApps.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                WzySectionHeading("Links rastreados", "${trackedApps.size} fontes acompanhadas")
             }
             items(trackedApps, key = { "trk_${it.id}" }) { app ->
                 Surface(
@@ -185,7 +206,7 @@ internal fun InstalledAppsScreen(
 
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Apps instalados (${matched.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                WzySectionHeading("Apps instalados", "${matched.size} encontrados", modifier = Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (outdatedApps.isNotEmpty()) {
                         FilledTonalButton(
@@ -206,9 +227,7 @@ internal fun InstalledAppsScreen(
 
         if (matched.isEmpty()) {
             item {
-                Surface(shape = RoundedCornerShape(18.dp), color = p.surface, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
-                    Text("Nenhum aplicativo do catálogo está instalado neste aparelho ainda.", color = p.muted, modifier = Modifier.padding(20.dp))
-                }
+                WzyEmptyState("Sua biblioteca está vazia", "Os aplicativos instalados que fazem parte do catálogo aparecerão aqui.")
             }
         } else {
             items(matched, key = { it.id.ifBlank { it.name } }) { app ->
@@ -217,13 +236,15 @@ internal fun InstalledAppsScreen(
                 val latestVer = latestVersions[app.id.ifBlank { app.packageName }] ?: app.displayVersion
                 val hasUpdate = (app.versionCode > 0 && (instInfo?.versionCode ?: 0L) > 0L && app.versionCode > (instInfo?.versionCode ?: 0L)) ||
                     isNewerVersion(instVer, latestVer)
-                AppCard(
-                    app = app,
-                    isInstalled = true,
-                    installedVersion = instVer,
-                    updateAvailableVersion = if (hasUpdate) latestVer else null,
-                    onClick = { onOpenApp(app) },
-                )
+                WzyReveal {
+                    AppCard(
+                        app = app,
+                        isInstalled = true,
+                        installedVersion = instVer,
+                        updateAvailableVersion = if (hasUpdate) latestVer else null,
+                        onClick = { onOpenApp(app) },
+                    )
+                }
             }
         }
 
