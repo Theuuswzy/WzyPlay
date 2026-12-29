@@ -99,13 +99,14 @@ fun WavyDownloadProgressBar(
     val transition = rememberInfiniteTransition(label = "wavyProgress")
     val phase by transition.animateFloat(
         initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
+        targetValue = if (reducedMotion) 0f else (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "wavePhase",
     )
+    val reducedMotion = LocalWzyReducedMotion.current
     val clamped = progress.coerceIn(0f, 1f)
 
     Canvas(modifier = modifier.height(14.dp)) {
@@ -174,6 +175,7 @@ fun ExpressiveAppDetailScreen(
     onBack: () -> Unit,
 ) {
     val p = LocalWzyPalette.current
+    val reducedMotion = LocalWzyReducedMotion.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -325,7 +327,7 @@ fun ExpressiveAppDetailScreen(
     val spinTransition = rememberInfiniteTransition(label = "dlRingSpin")
     val ringRotation by spinTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = if (reducedMotion) 0f else 360f,
         animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing)),
         label = "ringAngle",
     )
@@ -993,8 +995,69 @@ fun ExpressiveAppDetailScreen(
                 }
             }
 
+            // Experience 2.0: richer app identity and verified catalog facts.
+            item {
+                WzyReveal {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        WzySectionHeading(
+                            title = "Sobre o aplicativo",
+                            subtitle = "Informações disponíveis na ficha do catálogo",
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = p.surface,
+                            border = BorderStroke(1.dp, p.border),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (app.category.isNotBlank()) WzyInfoChip(app.category)
+                                    if (app.platform.isNotBlank()) WzyInfoChip(app.platform, tint = p.muted)
+                                }
+                                val facts = listOf(
+                                    "Versão" to app.displayVersion,
+                                    "Desenvolvedor" to app.author,
+                                    "Pacote" to app.packageName,
+                                    "Tamanho" to app.size,
+                                    "Origem" to app.source,
+                                ).filter { it.second.isNotBlank() }
+                                facts.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        pair.forEach { (label, value) ->
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(label, color = p.muted, fontSize = 11.sp)
+                                                Text(value, color = p.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // 4. Horizontal Screenshots Strip
             if (app.screenshots.isNotEmpty()) {
+                item {
+                    WzyReveal {
+                        WzySectionHeading(
+                            title = "Capturas de tela",
+                            subtitle = "Toque em uma imagem para ampliar",
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         itemsIndexed(app.screenshots.take(8)) { idx, img ->
