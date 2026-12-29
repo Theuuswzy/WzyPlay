@@ -207,7 +207,14 @@ fun ExpressiveHomeScreen(
             .ifEmpty { visibleCatalog.take(5) }
             .take(5)
     }
-    val recommended = remember(visibleCatalog) { visibleCatalog.take(14) }
+    val recommended = remember(visibleCatalog, favorites, installed) {
+        SmartRecommendationEngine.recommend(
+            apps = visibleCatalog,
+            favorites = favorites,
+            installedPackages = installed.keys.map { it.lowercase() }.toSet(),
+            limit = 14,
+        )
+    }
     val catCounts = remember(visibleCatalog) {
         visibleCatalog.groupingBy { it.category.ifBlank { "Utilitários" } }
             .eachCount()
@@ -775,11 +782,9 @@ fun ExpressiveHomeScreen(
             // 6. Rich Tall Colorful "Recomendados para Você" Cards with Centered Icon Halo
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        "Recomendados para Você",
-                        color = p.text,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 21.sp,
+                    WzySectionHeading(
+                        title = "Recomendados para você",
+                        subtitle = "Sugestões locais com base nos seus favoritos e apps ainda não instalados",
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     LazyRow(
@@ -791,6 +796,7 @@ fun ExpressiveHomeScreen(
                             val tint = cardTints[idx % cardTints.size]
                             val onCard = if (isLightTheme) p.text else Color.White
                             val onCardMuted = if (isLightTheme) p.muted else Color.White.copy(alpha = 0.72f)
+                            WzyReveal(delayMillis = (idx % 7) * 24) {
                             Surface(
                                 shape = RoundedCornerShape(26.dp),
                                 color = tint,
@@ -820,6 +826,7 @@ fun ExpressiveHomeScreen(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
@@ -828,13 +835,15 @@ fun ExpressiveHomeScreen(
             // 7. "Novos e atualizados" horizontal icon shelf
             if (sortedApps.isNotEmpty()) {
                 item {
-                    HorizontalAppIconShelf(
-                        title = "Novos e atualizados",
-                        apps = sortedApps.take(14),
-                        installed = installed,
-                        onSeeAll = onOpenSearch,
-                        onOpenApp = onOpenApp,
-                    )
+                    WzyReveal {
+                        HorizontalAppIconShelf(
+                            title = "Novos e atualizados",
+                            apps = sortedApps.take(14),
+                            installed = installed,
+                            onSeeAll = onOpenSearch,
+                            onOpenApp = onOpenApp,
+                        )
+                    }
                 }
             }
 
