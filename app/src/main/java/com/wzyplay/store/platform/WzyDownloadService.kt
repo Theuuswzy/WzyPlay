@@ -16,6 +16,8 @@ import com.wzyplay.store.data.DownloadRecord
 import com.wzyplay.store.data.LocalPrefs
 import com.wzyplay.store.ui.ActiveDownload
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -83,12 +86,11 @@ class WzyDownloadService : Service() {
         fileName: String,
         wifiOnly: Boolean,
     ) {
-        jobs[appId]?.cancel()
         queueStore.put(PendingDownload(appId, appName, versionName, url, fileName, wifiOnly))
         updateList { it.filterNot { d -> d.appId == appId } + ActiveDownload(appId, appName, fileName, 0f, "Na fila") }
 
         var lastPersistedProgress = -1f
-        val job = serviceScope.launch {
+        val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             gate.runQueued(
                 onQueued = {
                     updateItem(appId) { it.copy(status = "Aguardando na fila") }
@@ -134,7 +136,8 @@ class WzyDownloadService : Service() {
                 stopSelf()
             }
         }
-        jobs[appId] = job
+        jobs.put(appId, job)?.cancel()
+        job.start()
     }
 
     private fun restorePendingTasks() {
