@@ -154,6 +154,12 @@ internal fun DiscoverScreen(
         }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+            if (query.isNotBlank() && localFiltered.isEmpty() && githubApps.isEmpty() && !loading && errorMsg == null) {
+                item {
+                    WzyEmptyState("Nenhum aplicativo encontrado", "Tente outro nome, pacote ou categoria para ampliar sua busca.")
+                }
+            }
+
             if (localFiltered.isNotEmpty()) {
                 item {
                     WzySectionHeading("No catálogo", "${localFiltered.size} aplicativos encontrados")
