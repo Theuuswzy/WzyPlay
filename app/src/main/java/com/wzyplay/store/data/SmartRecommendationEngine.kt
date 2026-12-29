@@ -22,17 +22,18 @@ object SmartRecommendationEngine {
             .groupingBy(::categoryKey)
             .eachCount()
 
+        val installed = installedPackages.map { it.lowercase() }.toSet()
         val candidates = apps
             .filter { it.downloadUrl.isNotBlank() }
             .filterNot { appKey(it) in favorites }
-            .filterNot { it.packageName.isNotBlank() && it.packageName.lowercase() in installedPackages.map(String::lowercase).toSet() }
+            .filterNot { it.packageName.isNotBlank() && it.packageName.lowercase() in installed }
             .distinctBy { it.packageName.lowercase().ifBlank { appKey(it).lowercase() } }
 
         fun score(app: AppEntry): Int {
             val affinity = favoriteCategories[categoryKey(app)] ?: 0
             val popularity = (app.stars.coerceAtLeast(0) / 500).coerceAtMost(12)
             val downloads = (app.downloadCount.coerceAtLeast(0L) / 100_000L).toInt().coerceAtMost(12)
-            return (affinity.coerceAtMost(3) * 30) +
+            return (affinity.coerceAtMost(3) * 48) +
                 (if (app.featured) 24 else 0) +
                 popularity +
                 downloads +
