@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -92,7 +93,7 @@ fun WzyInfoChip(
     ) {
         Text(
             text = text,
-            modifier = Modifier.then(Modifier),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             color = tint,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
@@ -116,13 +117,13 @@ fun WzyEmptyState(
         border = BorderStroke(1.dp, palette.border),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().then(Modifier),
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Spacer(Modifier.height(8.dp))
             Surface(shape = RoundedCornerShape(18.dp), color = palette.heroStart) {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = palette.primary, modifier = Modifier.size(42.dp).then(Modifier))
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = palette.primary, modifier = Modifier.size(42.dp).padding(9.dp))
             }
             Text(title, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(message, color = palette.muted, fontSize = 12.sp)
