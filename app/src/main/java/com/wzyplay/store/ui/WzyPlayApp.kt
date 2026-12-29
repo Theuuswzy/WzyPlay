@@ -113,7 +113,7 @@ fun WzyPlayApp(
     materialYou: Boolean = false,
     fullscreenMode: Boolean = false,
     performanceMode: Boolean = false,
-    onTogglePerformanceMode: () -> Unit = {},
+    onChangePerformanceMode: (Boolean) -> Unit = {},
     fontStyle: FontStylePreset = FontStylePreset.DEFAULT,
     fontScale: Float,
     onChangeTheme: (ThemeMode) -> Unit,
@@ -228,7 +228,7 @@ fun WzyPlayApp(
                         compactMode = prefs.isCompactMode()
                         wifiOnly = prefs.isWifiOnly()
                         modernLayout = prefs.isModernLayout()
-                        performanceMode = prefs.isPerformanceMode()
+                        onChangePerformanceMode(prefs.isPerformanceMode())
                         bestGameScore = prefs.getMiniGameBest()
                         onChangeTheme(prefs.getThemeMode())
                         onChangeAccent(prefs.getAccentPreset())
@@ -966,7 +966,7 @@ fun WzyPlayApp(
                     modernLayout = !modernLayout
                     prefs.setModernLayout(modernLayout)
                 },
-                onTogglePerformanceMode = onTogglePerformanceMode,
+                onTogglePerformanceMode = { onChangePerformanceMode(!performanceMode) },
                 onTogglePillBar = {
                     pillBarStyle = !pillBarStyle
                     prefs.setPillBar(pillBarStyle)
