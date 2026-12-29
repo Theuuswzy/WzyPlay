@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
@@ -91,7 +90,7 @@ class WzyDownloadService : Service() {
 
         var lastPersistedProgress = -1f
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
-            val taskJob = coroutineContext[Job]
+            val taskJob = coroutineContext[Job] ?: error("Download job context missing")
             gate.runQueued(
                 onQueued = {
                     updateItem(appId) { it.copy(status = "Aguardando na fila") }
