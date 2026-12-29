@@ -52,6 +52,24 @@
 
 ---
 
+## Executar e validar localmente (Windows)
+
+Com o repositório aberto no Antigravity e um Android conectado com Depuração USB autorizada, execute **um único comando** no terminal, na raiz do projeto:
+
+```powershell
+.\run-wzyplay.cmd
+```
+
+O comando executa os testes unitários, Android Lint, compila e instala a versão de desenvolvimento no aparelho e abre o WzyPlay. Se nenhum aparelho estiver conectado, executa a validação e compila a versão local sem tentar instalar.
+
+Opções úteis:
+
+- `.\run-wzyplay.cmd -TestsOnly` — executa testes e Android Lint.
+- `.\run-wzyplay.cmd -DeviceSerial "SERIAL"` — escolhe um aparelho específico.
+- `.\run-wzyplay.cmd -SkipTests` — pula testes e Lint para iniciar mais rápido.
+
+O script não troca de branch, não executa pull, não altera arquivos versionados, não faz commit e não publica releases. O APK de debug, quando compilado, permanece somente no ambiente local.
+
 ## Contribua & Sugira Apps
 
 - **Quer ver um aplicativo open-source no WzyPlay?** Abra uma [sugestão de aplicativo](https://github.com/Theuuswzy/WzyPlay/issues/new?template=sugerir_app.yml).
