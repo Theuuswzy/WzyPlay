@@ -53,7 +53,14 @@ class CatalogViewModel(
         refreshJob?.cancel()
         versionsJob?.cancel()
         refreshJob = viewModelScope.launch {
-            _uiState.update { it.copy(loading = true, indexError = null) }
+            val hasCachedApps = _uiState.value.apps.isNotEmpty()
+            _uiState.update {
+                if (hasCachedApps) {
+                    it.copy(expandingIndex = true, indexError = null)
+                } else {
+                    it.copy(loading = true, indexError = null)
+                }
+            }
             try {
                 val config = repository.loadConfig()
                 val update = repository.checkSelfUpdate(config, currentVersionCode, currentVersionName)
