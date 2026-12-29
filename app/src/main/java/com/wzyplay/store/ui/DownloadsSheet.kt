@@ -133,7 +133,7 @@ fun DownloadsBottomSheet(
                                 Text("${rec.appName} (${rec.versionName})", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 Text(rec.fileName, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale("pt", "BR")).format(Date(rec.timestampMs)),
+                                    SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale.forLanguageTag("pt-BR")).format(Date(rec.timestampMs)),
                                     color = p.muted,
                                     fontSize = 11.sp,
                                 )

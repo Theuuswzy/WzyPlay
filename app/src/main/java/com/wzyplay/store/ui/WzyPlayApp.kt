@@ -475,8 +475,9 @@ fun WzyPlayApp(
                 Spacer(Modifier.height(18.dp))
                 Text("Atualização obrigatória", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(8.dp))
+                val requiredUpdate = storeUpdate
                 Text(
-                    "Sua versão (${BuildConfig.VERSION_NAME}) precisa ser atualizada para ${storeUpdate!!.versionName} para continuar usando o WzyPlay.",
+                    "Sua versão (${BuildConfig.VERSION_NAME}) precisa ser atualizada para ${requiredUpdate.versionName} para continuar usando o WzyPlay.",
                     color = p.muted,
                     fontSize = 14.sp,
                 )
@@ -491,11 +492,11 @@ fun WzyPlayApp(
                 Spacer(Modifier.height(20.dp))
                 Button(
                     enabled = !updatingStore,
-                    onClick = { triggerStoreUpdate(storeUpdate!!) },
+                    onClick = { triggerStoreUpdate(requiredUpdate) },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                 ) {
-                    Text(if (updatingStore) "Baixando..." else "Atualizar para ${storeUpdate!!.versionName}", fontWeight = FontWeight.Bold)
+                    Text(if (updatingStore) "Baixando..." else "Atualizar para ${requiredUpdate.versionName}", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -623,7 +624,7 @@ fun WzyPlayApp(
                 updatingStore = false,
                 storeUpdateProgress = 0f,
                 storeUpdateMsg = null,
-                expandingIndex = false,
+                expandingIndex = expandingIndex,
                 indexError = null,
                 favorites = favorites,
                 customPacks = customPacks,
@@ -661,7 +662,7 @@ fun WzyPlayApp(
                 updatingStore = false,
                 storeUpdateProgress = 0f,
                 storeUpdateMsg = null,
-                expandingIndex = false,
+                expandingIndex = expandingIndex,
                 indexError = null,
                 favorites = favorites,
                 installed = installed,
@@ -695,7 +696,7 @@ fun WzyPlayApp(
                 updatingStore = false,
                 storeUpdateProgress = 0f,
                 storeUpdateMsg = null,
-                expandingIndex = false,
+                expandingIndex = expandingIndex,
                 indexError = null,
                 favorites = favorites,
                 installed = installed,

@@ -53,7 +53,14 @@ class CatalogViewModel(
         refreshJob?.cancel()
         versionsJob?.cancel()
         refreshJob = viewModelScope.launch {
-            _uiState.update { it.copy(loading = true, indexError = null) }
+            val hasCachedApps = _uiState.value.apps.isNotEmpty()
+            _uiState.update {
+                if (hasCachedApps) {
+                    it.copy(expandingIndex = true, indexError = null)
+                } else {
+                    it.copy(loading = true, indexError = null)
+                }
+            }
             try {
                 val config = repository.loadConfig()
                 val update = repository.checkSelfUpdate(config, currentVersionCode, currentVersionName)
@@ -141,16 +148,21 @@ class CatalogViewModel(
         versionsJob?.cancel()
         versionsJob = viewModelScope.launch {
             val matched = catalog.filter { installed.containsKey(it.packageName) }
-            val versions = _uiState.value.latestVersions.toMutableMap()
             for (app in matched) {
                 val result = repository.resolveLatestApk(app)
                 result.onSuccess { release ->
                     if (release.versionName.isNotBlank()) {
-                        versions[app.id.ifBlank { app.packageName }] = release.versionName
+                        val key = app.id.ifBlank { app.packageName }
+                        _uiState.update { state ->
+                            if (state.latestVersions[key] == release.versionName) {
+                                state
+                            } else {
+                                state.copy(latestVersions = state.latestVersions + (key to release.versionName))
+                            }
+                        }
                     }
                 }
             }
-            _uiState.update { it.copy(latestVersions = versions) }
         }
     }
 }

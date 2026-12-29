@@ -42,7 +42,7 @@ object AutoTranslator {
                     .build()
                 client.newCall(req).execute().use { res ->
                     if (!res.isSuccessful) return@runCatching null
-                    val body = res.body?.string().orEmpty()
+                    val body = res.body.string()
                     val root = JSONArray(body)
                     val chunks = root.optJSONArray(0) ?: return@runCatching null
                     val sb = StringBuilder()

@@ -38,7 +38,7 @@ object RangeApkProbe {
                     .build()
                 client.newCall(tailReq).execute().use { resp ->
                     val supportsRange = resp.code == 206
-                    val bytes = resp.body?.bytes() ?: ByteArray(0)
+                    val bytes = resp.body.bytes()
                     val hasEocd = findEocdSignature(bytes)
                     val hasManifestHint = bytes.toString(Charsets.ISO_8859_1).contains("AndroidManifest.xml")
                     RemoteApkProbeResult(

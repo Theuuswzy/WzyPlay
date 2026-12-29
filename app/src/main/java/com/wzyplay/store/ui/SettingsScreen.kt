@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -860,7 +861,7 @@ fun BentoSettingsScreen(
                                 "perf" -> QuickTile("Desempenho", if (performanceMode) "Ligado" else "Desligado", Icons.Filled.Speed, performanceMode, Modifier.weight(1f)) {
                                     WzySounds.tap(); onTogglePerformanceMode()
                                 }
-                                "sounds" -> QuickTile("Sons", if (soundsOn) "Ligado" else "Desligado", Icons.Filled.VolumeUp, soundsOn, Modifier.weight(1f)) {
+                                "sounds" -> QuickTile("Sons", if (soundsOn) "Ligado" else "Desligado", Icons.AutoMirrored.Filled.VolumeUp, soundsOn, Modifier.weight(1f)) {
                                     soundsOn = !soundsOn; WzySounds.setEnabled(context, soundsOn); if (soundsOn) WzySounds.pop()
                                 }
                                 "fullscreen" -> QuickTile("Tela cheia", if (fullscreenMode) "Ligado" else "Desligado", Icons.Filled.Fullscreen, fullscreenMode, Modifier.weight(1f)) {

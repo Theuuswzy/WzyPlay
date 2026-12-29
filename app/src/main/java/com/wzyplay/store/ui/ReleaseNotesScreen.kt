@@ -26,6 +26,8 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
+private val releaseNotesJson = Json { ignoreUnknownKeys = true }
+
 @Composable
 fun ReleaseNotesScreen(
     client: OkHttpClient,
@@ -48,8 +50,8 @@ fun ReleaseNotesScreen(
                     .build()
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                    val body = resp.body?.string().orEmpty()
-                    Json { ignoreUnknownKeys = true }.decodeFromString<List<GithubRelease>>(body)
+                    val body = resp.body.string()
+                    releaseNotesJson.decodeFromString<List<GithubRelease>>(body)
                 }
             }
         }

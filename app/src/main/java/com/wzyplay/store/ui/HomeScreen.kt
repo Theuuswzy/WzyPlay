@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -152,7 +153,7 @@ fun ExpressiveHomeScreen(
     var selectedPortPlatform by remember { mutableStateOf("Android") }
     var onlyFavorites by remember(initialFavoritesOnly) { mutableStateOf(initialFavoritesOnly) }
     var onlyInstalled by remember { mutableStateOf(false) }
-    var sortOption by remember { mutableStateOf(SortOption.RECENT) }
+    var sortOption by remember { mutableStateOf(SortOption.STARS) }
     var showSortMenu by remember { mutableStateOf(false) }
     var visibleLimit by remember(selectedCategory, selectedOs, selectedPortPlatform, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
 
@@ -171,7 +172,7 @@ fun ExpressiveHomeScreen(
         if (showPortFilters) listOf("Início") else {
             visibleCatalog.map { it.category.ifBlank { "Utilitários" } }.distinct()
                 .filterNot { it.equals("Ports & Jogos", ignoreCase = true) }
-                .sortedWith(compareBy<String> { if (it.equals("Apps modificados", ignoreCase = true)) 0 else 1 }.thenBy { it })
+                .sorted()
                 .let { listOf("Início") + it }
         }
     }
@@ -203,7 +204,7 @@ fun ExpressiveHomeScreen(
 
     val featured = remember(visibleCatalog) {
         visibleCatalog.filter { it.featured }
-            .sortedWith(compareByDescending<AppEntry> { it.category.equals("Apps modificados", ignoreCase = true) }.thenByDescending { it.stars })
+            .sortedByDescending { it.stars }
             .ifEmpty { visibleCatalog.take(5) }
             .take(5)
     }
@@ -1423,7 +1424,7 @@ private fun categoryVisual(category: String, idx: Int): Pair<androidx.compose.ui
         "músic" in lower || "áudio" in lower -> Icons.Filled.MusicNote
         "jogo" in lower || "game" in lower -> Icons.Filled.SportsEsports
         "privac" in lower || "segur" in lower -> Icons.Filled.Shield
-        "leitura" in lower || "livro" in lower || "mang" in lower -> Icons.Filled.MenuBook
+        "leitura" in lower || "livro" in lower || "mang" in lower -> Icons.AutoMirrored.Filled.MenuBook
         "dev" in lower || "código" in lower -> Icons.Filled.Code
         "social" in lower || "chat" in lower -> Icons.Filled.Forum
         "internet" in lower || "naveg" in lower -> Icons.Filled.Public

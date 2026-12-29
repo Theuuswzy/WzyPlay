@@ -100,14 +100,15 @@ jobs:
           sha256sum "$APK" > SHA256SUMS.txt
 
       - name: Prepare release notes
+        env:
+          VERSION: ${{ steps.apk.outputs.version }}
         run: |
-          cat > RELEASE_NOTES.md <<'EOF'
-          ## WzyPlay 1.7.2
+          cat > RELEASE_NOTES.md <<EOF
+          ## WzyPlay $VERSION
 
-          - Arquitetura do catálogo reorganizada para maior estabilidade e manutenção.
-          - Telas de descoberta e aplicativos instalados separadas em componentes próprios.
-          - Preferências antigas migradas para armazenamento seguro.
-          - Melhorias de validação, integridade e automação de builds.
+          - Atualização incremental de versões dos aplicativos instalados e melhor feedback de carregamento do catálogo.
+          - Ordenação padrão por estrelas na tela inicial e ajustes na exibição de categorias e destaques.
+          - Limpeza de avisos de compilação, ícones AutoMirrored e reutilização da instância JSON nas notas de versão.
           - Build Release assinado e verificado antes da publicação.
           EOF
 

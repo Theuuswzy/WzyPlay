@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -203,7 +205,7 @@ fun AboutWzyScreen(
                 }
                 Text("Sobre o WzyPlay", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.weight(1f))
                 IconButton(onClick = { WzySounds.tap(); onOpenGuide() }, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Filled.MenuBook, contentDescription = "Guia prático", tint = p.primary)
+                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = "Guia prático", tint = p.primary)
                 }
                 IconButton(onClick = { WzySounds.tap(); onOpenGuardian() }, modifier = Modifier.size(38.dp)) {
                     Icon(Icons.Filled.GppGood, contentDescription = "Guardian", tint = Color(0xFFFF6B8B))
@@ -441,7 +443,7 @@ fun AboutWzyScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
                             Surface(color = p.heroStart, shape = CircleShape) {
-                                Icon(Icons.Filled.HelpOutline, null, tint = p.primary, modifier = Modifier.padding(10.dp).size(20.dp))
+                                Icon(Icons.AutoMirrored.Filled.HelpOutline, null, tint = p.primary, modifier = Modifier.padding(10.dp).size(20.dp))
                             }
                             Column {
                                 Text("Perguntas frequentes", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
