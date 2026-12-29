@@ -828,13 +828,15 @@ fun ExpressiveHomeScreen(
             // 7. "Novos e atualizados" horizontal icon shelf
             if (sortedApps.isNotEmpty()) {
                 item {
-                    HorizontalAppIconShelf(
-                        title = "Novos e atualizados",
-                        apps = sortedApps.take(14),
-                        installed = installed,
-                        onSeeAll = onOpenSearch,
-                        onOpenApp = onOpenApp,
-                    )
+                    WzyReveal {
+                        HorizontalAppIconShelf(
+                            title = "Novos e atualizados",
+                            apps = sortedApps.take(14),
+                            installed = installed,
+                            onSeeAll = onOpenSearch,
+                            onOpenApp = onOpenApp,
+                        )
+                    }
                 }
             }
 
@@ -843,8 +845,7 @@ fun ExpressiveHomeScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            Text("Navegar por categoria", color = p.text, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-                            Text("Deslize os cartões e toque em um para filtrar", color = p.muted, fontSize = 12.sp)
+                            WzySectionHeading("Navegar por categoria", "Deslize os cartões e toque em um para filtrar")
                         }
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -882,16 +883,18 @@ fun ExpressiveHomeScreen(
             // 9. "Melhores em [Categoria]" horizontal shelves
             topShelves.forEach { (catName, shelfApps) ->
                 item(key = "shelf_$catName") {
-                    HorizontalAppIconShelf(
-                        title = "Melhores em $catName",
-                        apps = shelfApps,
-                        installed = installed,
-                        onSeeAll = {
-                            WzySounds.tap()
-                            selectedCategory = catName
-                        },
-                        onOpenApp = onOpenApp,
-                    )
+                    WzyReveal(delayMillis = (catName.length % 5) * 28) {
+                        HorizontalAppIconShelf(
+                            title = "Melhores em $catName",
+                            apps = shelfApps,
+                            installed = installed,
+                            onSeeAll = {
+                                WzySounds.tap()
+                                selectedCategory = catName
+                            },
+                            onOpenApp = onOpenApp,
+                        )
+                    }
                 }
             }
 
@@ -949,24 +952,28 @@ fun ExpressiveHomeScreen(
             // 10. "Mais populares" numbered multi-column ranking (by GitHub stars)
             if (mostPopular.size >= 3) {
                 item(key = "ranking_popular") {
-                    NumberedRankingShelf(
-                        title = "Mais populares",
-                        subtitle = "Mais favoritados com estrela no GitHub",
-                        apps = mostPopular,
-                        onOpenApp = onOpenApp,
-                    )
+                    WzyReveal {
+                        NumberedRankingShelf(
+                            title = "Mais populares",
+                            subtitle = "Mais favoritados com estrela no GitHub",
+                            apps = mostPopular,
+                            onOpenApp = onOpenApp,
+                        )
+                    }
                 }
             }
 
             // 11. "Joias escondidas" numbered multi-column ranking (fewer stars, verified APKs)
             if (hiddenGems.size >= 3) {
                 item(key = "ranking_gems") {
-                    NumberedRankingShelf(
-                        title = "Joias escondidas",
-                        subtitle = "Menos estrelas, mas valem muito a pena",
-                        apps = hiddenGems,
-                        onOpenApp = onOpenApp,
-                    )
+                    WzyReveal(delayMillis = 90) {
+                        NumberedRankingShelf(
+                            title = "Joias escondidas",
+                            subtitle = "Menos estrelas, mas valem muito a pena",
+                            apps = hiddenGems,
+                            onOpenApp = onOpenApp,
+                        )
+                    }
                 }
             }
         } else {
