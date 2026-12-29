@@ -112,6 +112,8 @@ fun WzyPlayApp(
     customAccentArgb: Int,
     materialYou: Boolean = false,
     fullscreenMode: Boolean = false,
+    performanceMode: Boolean = false,
+    onTogglePerformanceMode: () -> Unit = {},
     fontStyle: FontStylePreset = FontStylePreset.DEFAULT,
     fontScale: Float,
     onChangeTheme: (ThemeMode) -> Unit,
@@ -158,7 +160,6 @@ fun WzyPlayApp(
     var compactMode by remember { mutableStateOf(prefs.isCompactMode()) }
     var wifiOnly by remember { mutableStateOf(prefs.isWifiOnly()) }
     var modernLayout by remember { mutableStateOf(prefs.isModernLayout()) }
-    var performanceMode by remember { mutableStateOf(prefs.isPerformanceMode()) }
     var glassBar by remember { mutableStateOf(prefs.isGlassBar()) }
     var refreshMascot by remember {
         mutableStateOf(runCatching { MascotKind.valueOf(prefs.getRefreshMascotName()) }.getOrDefault(MascotKind.CAT))
@@ -961,10 +962,7 @@ fun WzyPlayApp(
                     modernLayout = !modernLayout
                     prefs.setModernLayout(modernLayout)
                 },
-                onTogglePerformanceMode = {
-                    performanceMode = !performanceMode
-                    prefs.setPerformanceMode(performanceMode)
-                },
+                onTogglePerformanceMode = onTogglePerformanceMode,
                 onTogglePillBar = {
                     pillBarStyle = !pillBarStyle
                     prefs.setPillBar(pillBarStyle)
