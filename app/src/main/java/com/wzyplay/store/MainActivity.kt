@@ -65,9 +65,9 @@ class MainActivity : ComponentActivity() {
                     materialYou = materialYou,
                     fullscreenMode = fullscreenMode,
                     performanceMode = performanceMode,
-                    onTogglePerformanceMode = {
-                        performanceMode = !performanceMode
-                        prefs.setPerformanceMode(performanceMode)
+                    onChangePerformanceMode = { enabled ->
+                        performanceMode = enabled
+                        prefs.setPerformanceMode(enabled)
                     },
                     fontStyle = fontStyle,
                     fontScale = fontScale,
