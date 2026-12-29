@@ -1050,6 +1050,15 @@ fun ExpressiveAppDetailScreen(
             // 4. Horizontal Screenshots Strip
             if (app.screenshots.isNotEmpty()) {
                 item {
+                    WzyReveal {
+                        WzySectionHeading(
+                            title = "Capturas de tela",
+                            subtitle = "Toque em uma imagem para ampliar",
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+                item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         itemsIndexed(app.screenshots.take(8)) { idx, img ->
                             AsyncImage(
