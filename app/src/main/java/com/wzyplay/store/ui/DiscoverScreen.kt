@@ -156,15 +156,17 @@ internal fun DiscoverScreen(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
             if (localFiltered.isNotEmpty()) {
                 item {
-                    Text("No catálogo (${localFiltered.size})", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    WzySectionHeading("No catálogo", "${localFiltered.size} aplicativos encontrados")
                 }
-                items(localFiltered.take(visibleLimit), key = { "loc_${it.id}_${it.name}" }) { app ->
-                    AppCard(
-                        app = app,
-                        isInstalled = installed.containsKey(app.packageName),
-                        isFavorite = favorites.contains(app.id.ifBlank { app.name }),
-                        onClick = { onOpenApp(app) },
-                    )
+                itemsIndexed(localFiltered.take(visibleLimit), key = { _, app -> "loc_${app.id}_${app.name}" }) { index, app ->
+                    WzyReveal(delayMillis = (index % 8) * 24) {
+                        AppCard(
+                            app = app,
+                            isInstalled = installed.containsKey(app.packageName),
+                            isFavorite = favorites.contains(app.id.ifBlank { app.name }),
+                            onClick = { onOpenApp(app) },
+                        )
+                    }
                 }
                 if (localFiltered.size > visibleLimit) {
                     item {
@@ -186,7 +188,7 @@ internal fun DiscoverScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Descoberta ao vivo (GitHub)", color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    WzySectionHeading("Descoberta ao vivo", "Projetos públicos encontrados no GitHub", modifier = Modifier.weight(1f))
                     if (loading) CircularProgressIndicator(color = p.primary, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 }
             }
@@ -195,13 +197,15 @@ internal fun DiscoverScreen(
                 item { Text(errorMsg, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
 
-            items(githubApps, key = { "gh_${it.id}" }) { app ->
-                AppCard(
-                    app = app,
-                    isInstalled = false,
-                    isFavorite = favorites.contains(app.id),
-                    onClick = { onOpenApp(app) },
-                )
+            itemsIndexed(githubApps, key = { _, app -> "gh_${app.id}" }) { index, app ->
+                WzyReveal(delayMillis = (index % 6) * 28) {
+                    AppCard(
+                        app = app,
+                        isInstalled = false,
+                        isFavorite = favorites.contains(app.id),
+                        onClick = { onOpenApp(app) },
+                    )
+                }
             }
         }
     }
