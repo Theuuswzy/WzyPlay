@@ -20,7 +20,28 @@ data class ApkInspectionReport(
     val sensitivePermissions: List<String>,
     val certSha256: String,
     val signatureMatchesInstalled: Boolean?,
-)
+) {
+    /**
+     * Local static-analysis signal only. Sensitive permissions are not proof of malware,
+     * and an APK without findings is not guaranteed safe.
+     */
+    val securityLabel: String
+        get() = when {
+            signatureMatchesInstalled == false -> "Assinatura divergente"
+            sensitivePermissions.isNotEmpty() -> "Requer revisão"
+            else -> "Sem alertas locais"
+        }
+
+    val securityExplanation: String
+        get() = when {
+            signatureMatchesInstalled == false ->
+                "A assinatura difere da versão instalada. O Android pode impedir a atualização."
+            sensitivePermissions.isNotEmpty() ->
+                "${sensitivePermissions.size} permissões sensíveis encontradas. Confira se fazem sentido para o aplicativo."
+            else ->
+                "Nenhuma permissão da lista de atenção foi encontrada. Isso não substitui uma análise antivírus."
+        }
+}
 
 object ApkInspector {
 

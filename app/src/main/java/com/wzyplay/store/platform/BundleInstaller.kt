@@ -30,6 +30,8 @@ class InstallStatusReceiver : BroadcastReceiver() {
 }
 
 object BundleInstaller {
+    private const val MAX_APK_ENTRIES = 100
+    private const val MAX_UNCOMPRESSED_BYTES = 1_500_000_000L
 
     fun isBundle(fileName: String): Boolean {
         val lower = fileName.lowercase()
@@ -39,15 +41,22 @@ object BundleInstaller {
     suspend fun installPackageOrBundle(context: Context, file: File): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
+                require(file.isFile && file.length() > 0L) {
+                    "O arquivo do pacote não existe ou está vazio."
+                }
                 if (isBundle(file.name)) {
                     installBundleSession(context, file)
                 } else {
-                    runCatching { installSingleApkSession(context, file) }
-                        .onFailure {
-                            withContext(Dispatchers.Main) {
-                                ApkInstaller.launchInstall(context, file)
-                            }
+                    require(file.extension.equals("apk", ignoreCase = true)) {
+                        "Formato não suportado para instalação: .${file.extension}"
+                    }
+                    try {
+                        installSingleApkSession(context, file)
+                    } catch (error: Exception) {
+                        withContext(Dispatchers.Main) {
+                            ApkInstaller.launchInstall(context, file)
                         }
+                    }
                 }
                 Unit
             }
@@ -59,47 +68,80 @@ object BundleInstaller {
             setSize(apkFile.length())
         }
         val sessionId = installer.createSession(params)
-        installer.openSession(sessionId).use { session ->
-            session.openWrite(apkFile.name, 0, apkFile.length()).use { out ->
-                apkFile.inputStream().use { input ->
-                    input.copyTo(out)
+        try {
+            installer.openSession(sessionId).use { session ->
+                session.openWrite(apkFile.name, 0, apkFile.length()).use { out ->
+                    apkFile.inputStream().use { input -> input.copyTo(out) }
+                    session.fsync(out)
                 }
-                session.fsync(out)
+                session.commit(createStatusIntent(context, sessionId).intentSender)
             }
-            session.commit(createStatusIntent(context, sessionId).intentSender)
+        } catch (error: Exception) {
+            runCatching { installer.abandonSession(sessionId) }
+            throw error
         }
     }
 
     private fun installBundleSession(context: Context, bundleFile: File) {
-        val installer = context.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        val sessionId = installer.createSession(params)
-        var written = 0
+        val apkEntries = ZipFile(bundleFile).use { zip ->
+            val entries = zip.entries().asSequence()
+                .filter { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }
+                .toList()
+            require(entries.isNotEmpty()) {
+                "Nenhum APK encontrado dentro do pacote ${bundleFile.name}."
+            }
+            require(entries.size <= MAX_APK_ENTRIES) {
+                "O pacote contém APKs demais (${entries.size})."
+            }
 
-        installer.openSession(sessionId).use { session ->
-            ZipFile(bundleFile).use { zip ->
-                val apkEntries = zip.entries().asSequence()
-                    .filter { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }
-                    .toList()
-                if (apkEntries.isEmpty()) {
-                    throw IllegalStateException("Nenhum APK encontrado dentro do pacote ${bundleFile.name}.")
-                }
-                for (entry in apkEntries) {
-                    val safeName = entry.name.substringAfterLast('/').replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                    session.openWrite(safeName, 0, entry.size.takeIf { it > 0 } ?: -1L).use { out ->
-                        zip.getInputStream(entry).use { input ->
-                            input.copyTo(out)
+            val names = entries.map { entry ->
+                entry.name.substringAfterLast('/')
+                    .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            }
+            require(names.distinct().size == names.size) {
+                "O pacote contém nomes de APK duplicados."
+            }
+
+            val declaredTotal = entries.sumOf { it.size.coerceAtLeast(0L) }
+            require(declaredTotal <= MAX_UNCOMPRESSED_BYTES) {
+                "O conteúdo descompactado excede o limite permitido."
+            }
+            entries
+        }
+
+        val installer = context.packageManager.packageInstaller
+        val sessionId = installer.createSession(
+            PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL),
+        )
+        try {
+            installer.openSession(sessionId).use { session ->
+                ZipFile(bundleFile).use { zip ->
+                    var actualTotal = 0L
+                    for (entry in apkEntries) {
+                        val safeName = entry.name.substringAfterLast('/')
+                            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                        session.openWrite(safeName, 0, entry.size.takeIf { it > 0L } ?: -1L).use { out ->
+                            zip.getInputStream(entry).use { input ->
+                                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    actualTotal += read
+                                    require(actualTotal <= MAX_UNCOMPRESSED_BYTES) {
+                                        "O pacote excedeu o limite de extração permitido."
+                                    }
+                                    out.write(buffer, 0, read)
+                                }
+                            }
+                            session.fsync(out)
                         }
-                        session.fsync(out)
                     }
-                    written++
                 }
+                session.commit(createStatusIntent(context, sessionId).intentSender)
             }
-            if (written == 0) {
-                session.abandon()
-                throw IllegalStateException("Pacote vazio.")
-            }
-            session.commit(createStatusIntent(context, sessionId).intentSender)
+        } catch (error: Exception) {
+            runCatching { installer.abandonSession(sessionId) }
+            throw error
         }
     }
 

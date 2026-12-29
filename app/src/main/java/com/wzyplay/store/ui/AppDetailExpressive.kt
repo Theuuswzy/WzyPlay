@@ -489,6 +489,21 @@ fun ExpressiveAppDetailScreen(
                     val rep = inspection!!
                     Surface(shape = RoundedCornerShape(18.dp), color = p.surfaceHigh, border = BorderStroke(1.dp, p.border), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = (if (rep.signatureMatchesInstalled == false) MaterialTheme.colorScheme.error else p.primary).copy(alpha = 0.10f),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        rep.securityLabel,
+                                        color = if (rep.signatureMatchesInstalled == false) MaterialTheme.colorScheme.error else p.primary,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 13.sp,
+                                    )
+                                    Text(rep.securityExplanation, color = p.muted, fontSize = 11.sp, lineHeight = 16.sp)
+                                }
+                            }
                             Text("SDK: min ${rep.minSdk} • target ${rep.targetSdk}", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             Text("ABIs: ${rep.abis.joinToString(", ").ifBlank { "Universal" }}", color = p.muted, fontSize = 12.sp)
                             Text(
@@ -502,8 +517,8 @@ fun ExpressiveAppDetailScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                if (rep.sensitivePermissions.isEmpty()) "Permissões sensíveis: nenhuma (${rep.permissions.size} total)"
-                                else "Permissões sensíveis (${rep.sensitivePermissions.size}/${rep.permissions.size}): ${rep.sensitivePermissions.joinToString(", ") { it.substringAfterLast('.') }}",
+                                if (rep.sensitivePermissions.isEmpty()) "Permissões em atenção: nenhuma (${rep.permissions.size} total)"
+                                else "Permissões em atenção (${rep.sensitivePermissions.size}/${rep.permissions.size}): ${rep.sensitivePermissions.joinToString(", ") { it.substringAfterLast('.') }}",
                                 color = p.muted,
                                 fontSize = 12.sp,
                             )

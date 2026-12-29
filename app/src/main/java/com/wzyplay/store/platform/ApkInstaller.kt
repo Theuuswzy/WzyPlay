@@ -55,21 +55,32 @@ object ApkInstaller {
             }
 
             client.newCall(reqBuilder.build()).execute().use { res ->
-                val resumed = res.code == 206 && existingBytes > 0L
                 if (!res.isSuccessful && res.code != 206) {
-                    if (res.code == 416) {
-                        part.delete()
-                    }
+                    if (res.code == 416) part.delete()
                     throw IllegalStateException("Falha no download (HTTP ${res.code}).")
                 }
 
-                val body = res.body
+                val body = res.body ?: throw IllegalStateException("O servidor retornou uma resposta sem conteúdo.")
+                val contentRange = res.header("Content-Range")
+                val rangeStart = contentRange
+                    ?.let { Regex("^bytes (\\d+)-\\d+/(?:\\d+|\\*)$", RegexOption.IGNORE_CASE).find(it) }
+                    ?.groupValues?.getOrNull(1)?.toLongOrNull()
+                val resumed = res.code == 206 && existingBytes > 0L
+                if (res.code == 206) {
+                    val expectedStart = if (existingBytes > 0L) existingBytes else 0L
+                    check(rangeStart == expectedStart) {
+                        "O servidor retornou um intervalo de bytes inesperado; o download parcial foi preservado."
+                    }
+                }
+
                 val contentLen = body.contentLength()
-                val total = if (resumed && contentLen > 0) existingBytes + contentLen else contentLen
+                val rangeTotal = contentRange
+                    ?.substringAfterLast('/', "")
+                    ?.toLongOrNull()
+                val total = rangeTotal ?: if (resumed && contentLen > 0L) existingBytes + contentLen else contentLen
                 var downloaded = if (resumed) existingBytes else 0L
 
-                val mode = if (resumed) "rw" else "rw"
-                RandomAccessFile(part, mode).use { raf ->
+                RandomAccessFile(part, "rw").use { raf ->
                     if (resumed) {
                         raf.seek(existingBytes)
                     } else {
@@ -89,8 +100,15 @@ object ApkInstaller {
                     }
                 }
 
-                if (target.exists()) target.delete()
-                part.renameTo(target)
+                if (total > 0L && downloaded != total) {
+                    throw IllegalStateException(
+                        "Download incompleto: recebidos $downloaded de $total bytes. O arquivo parcial foi preservado.",
+                    )
+                }
+                if (target.exists() && !target.delete()) {
+                    throw IllegalStateException("Não foi possível substituir o arquivo anterior.")
+                }
+                check(part.renameTo(target)) { "Não foi possível finalizar o arquivo baixado." }
 
                 val digest = MessageDigest.getInstance("SHA-256")
                 target.inputStream().use { input ->
