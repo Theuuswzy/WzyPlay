@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
             var customAccentArgb by remember { mutableStateOf(prefs.getCustomAccentArgb()) }
             var materialYou by remember { mutableStateOf(prefs.isMaterialYou()) }
             var fullscreenMode by remember { mutableStateOf(prefs.isFullscreenMode()) }
+            var performanceMode by remember { mutableStateOf(prefs.isPerformanceMode()) }
             var fontStyle by remember { mutableStateOf(prefs.getFontStyle()) }
             var fontScale by remember { mutableStateOf(prefs.getFontScale()) }
 
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
                 materialYou = materialYou,
                 fontStyle = fontStyle,
                 fontScale = fontScale,
+                reducedMotion = performanceMode,
             ) {
                 WzyPlayApp(
                     themeMode = themeMode,
@@ -62,6 +64,11 @@ class MainActivity : ComponentActivity() {
                     customAccentArgb = customAccentArgb,
                     materialYou = materialYou,
                     fullscreenMode = fullscreenMode,
+                    performanceMode = performanceMode,
+                    onTogglePerformanceMode = {
+                        performanceMode = !performanceMode
+                        prefs.setPerformanceMode(performanceMode)
+                    },
                     fontStyle = fontStyle,
                     fontScale = fontScale,
                     onChangeTheme = { mode ->
