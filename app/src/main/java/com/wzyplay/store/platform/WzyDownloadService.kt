@@ -91,6 +91,7 @@ class WzyDownloadService : Service() {
 
         var lastPersistedProgress = -1f
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
+            val taskContext = coroutineContext
             gate.runQueued(
                 onQueued = {
                     updateItem(appId) { it.copy(status = "Aguardando na fila") }
@@ -116,7 +117,7 @@ class WzyDownloadService : Service() {
                         runCatching { mgr.notify(FG_ID, buildForegroundNotification("Baixando $appName ($pct%)", pct)) }
                     },
                 ).onSuccess { dl ->
-                    coroutineContext.ensureActive()
+                    taskContext.ensureActive()
                     queueStore.remove(appId)
                     WzySounds.success()
                     WzyDownloadNotifier.showComplete(applicationContext, appId, appName)
