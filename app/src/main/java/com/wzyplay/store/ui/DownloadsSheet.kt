@@ -80,18 +80,7 @@ fun DownloadsBottomSheet(
             }
 
             if (activeDownloads.isEmpty() && history.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = p.surfaceHigh,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        "Tudo tranquilo por aqui. Seus downloads e atualizações aparecerão nesta central.",
-                        color = p.muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(18.dp),
-                    )
-                }
+                WzyEmptyState("Nenhum download por enquanto", "Seus downloads, instalações e atualizações aparecerão nesta central.")
             } else {
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 360.dp),
