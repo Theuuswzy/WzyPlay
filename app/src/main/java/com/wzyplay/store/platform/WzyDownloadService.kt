@@ -91,7 +91,7 @@ class WzyDownloadService : Service() {
 
         var lastPersistedProgress = -1f
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
-            val taskContext = coroutineContext
+            val taskJob = coroutineContext[Job]
             gate.runQueued(
                 onQueued = {
                     updateItem(appId) { it.copy(status = "Aguardando na fila") }
@@ -105,10 +105,15 @@ class WzyDownloadService : Service() {
                     fileName = fileName,
                     wifiOnly = wifiOnly,
                     onProgress = { prog ->
-                        updateItem(appId) { it.copy(progress = prog, status = "Baixando") }
-                        if (prog >= 1f || prog - lastPersistedProgress >= 0.05f) {
-                            runCatching {
-                                queueStore.put(PendingDownload(appId, appName, versionName, url, fileName, wifiOnly, "Baixando", prog))
+                        val ownsTask = synchronized(jobLock) { jobs[appId] === taskJob }
+                        if (ownsTask) updateItem(appId) { it.copy(progress = prog, status = "Baixando") }
+                        if (ownsTask && (prog >= 1f || prog - lastPersistedProgress >= 0.05f)) {
+                            synchronized(jobLock) {
+                                if (jobs[appId] === taskJob) {
+                                    runCatching {
+                                        queueStore.put(PendingDownload(appId, appName, versionName, url, fileName, wifiOnly, "Baixando", prog))
+                                    }
+                                }
                             }
                             lastPersistedProgress = prog
                         }
@@ -117,29 +122,52 @@ class WzyDownloadService : Service() {
                         runCatching { mgr.notify(FG_ID, buildForegroundNotification("Baixando $appName ($pct%)", pct)) }
                     },
                 ).onSuccess { dl ->
-                    taskContext.ensureActive()
-                    queueStore.remove(appId)
-                    WzySounds.success()
-                    WzyDownloadNotifier.showComplete(applicationContext, appId, appName)
-                    LocalPrefs(applicationContext).addHistory(
-                        DownloadRecord(appId, appName, versionName, fileName, dl.sha256, System.currentTimeMillis()),
-                    )
-                    updateList { it.filterNot { d -> d.appId == appId } }
-                    BundleInstaller.installPackageOrBundle(applicationContext, dl.file)
+                    val ownsCompletion = synchronized(jobLock) {
+                        if (jobs[appId] !== taskJob) {
+                            false
+                        } else {
+                            queueStore.remove(appId)
+                            jobs.remove(appId, taskJob)
+                            true
+                        }
+                    }
+                    if (ownsCompletion) {
+                        WzySounds.success()
+                        WzyDownloadNotifier.showComplete(applicationContext, appId, appName)
+                        LocalPrefs(applicationContext).addHistory(
+                            DownloadRecord(appId, appName, versionName, fileName, dl.sha256, System.currentTimeMillis()),
+                        )
+                        updateList { it.filterNot { d -> d.appId == appId } }
+                        BundleInstaller.installPackageOrBundle(applicationContext, dl.file)
+                    } else {
+                        runCatching { dl.file.delete() }
+                    }
                 }.onFailure { err ->
-                    queueStore.remove(appId)
-                    WzyDownloadNotifier.dismiss(applicationContext, appId)
-                    updateItem(appId) { it.copy(status = err.message ?: "Erro") }
+                    if (err is CancellationException) throw err
+                    val ownsFailure = synchronized(jobLock) {
+                        if (jobs[appId] !== taskJob) false else {
+                            queueStore.remove(appId)
+                            jobs.remove(appId, taskJob)
+                            true
+                        }
+                    }
+                    if (ownsFailure) {
+                        WzyDownloadNotifier.dismiss(applicationContext, appId)
+                        updateItem(appId) { it.copy(status = err.message ?: "Erro") }
+                    }
                 }
             }
-            jobs.remove(appId)
+            synchronized(jobLock) { jobs.remove(appId, taskJob) }
             if (jobs.isEmpty()) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         }
-        jobs.put(appId, job)?.cancel()
-        queueStore.put(PendingDownload(appId, appName, versionName, url, fileName, wifiOnly))
+        synchronized(jobLock) {
+            val previous = jobs.put(appId, job)
+            queueStore.put(PendingDownload(appId, appName, versionName, url, fileName, wifiOnly))
+            previous?.cancel()
+        }
         job.start()
     }
 
@@ -153,8 +181,10 @@ class WzyDownloadService : Service() {
     }
 
     private fun cancelInternal(appId: String) {
-        jobs.remove(appId)?.cancel()
-        queueStore.remove(appId)
+        synchronized(jobLock) {
+            jobs.remove(appId)?.cancel()
+            queueStore.remove(appId)
+        }
         WzyDownloadNotifier.dismiss(applicationContext, appId)
         updateList { it.filterNot { d -> d.appId == appId } }
         if (jobs.isEmpty()) {
@@ -212,6 +242,7 @@ class WzyDownloadService : Service() {
         private const val EXTRA_WIFI_ONLY = "wifi_only"
 
         private val jobs = ConcurrentHashMap<String, Job>()
+        private val jobLock = Any()
         private val gate = DownloadQueueGate(2)
         private val _downloads = MutableStateFlow<List<ActiveDownload>>(emptyList())
         val downloads: StateFlow<List<ActiveDownload>> = _downloads.asStateFlow()
