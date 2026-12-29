@@ -565,8 +565,12 @@ fun WzyPlayApp(
         AnimatedContent(
             targetState = activeTab,
             transitionSpec = {
-                (fadeIn(tween(210)) + scaleIn(initialScale = 0.985f, animationSpec = tween(210)))
-                    .togetherWith(fadeOut(tween(150)))
+                if (performanceMode) {
+                    fadeIn(tween(80)).togetherWith(fadeOut(tween(80)))
+                } else {
+                    (fadeIn(tween(260)) + scaleIn(initialScale = 0.975f, animationSpec = tween(280)))
+                        .togetherWith(fadeOut(tween(180)))
+                }
             },
             label = "mainTabTransition",
         ) { currentTab ->
