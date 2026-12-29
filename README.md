@@ -64,9 +64,9 @@ O script executa os testes unitários, Android Lint, compila e instala a versão
 
 Opções úteis:
 
-- ` .\run-wzyplay.ps1 -TestsOnly ` — executa testes e Android Lint.
-- ` .\run-wzyplay.ps1 -DeviceSerial "SERIAL" ` — escolhe um aparelho específico.
-- ` .\run-wzyplay.ps1 -SkipTests ` — pula testes e Lint para iniciar mais rápido.
+- `\.\run-wzyplay.ps1 -TestsOnly` — executa testes e Android Lint.
+- `\.\run-wzyplay.ps1 -DeviceSerial "SERIAL"` — escolhe um aparelho específico.
+- `\.\run-wzyplay.ps1 -SkipTests` — pula testes e Lint para iniciar mais rápido.
 
 O script não troca de branch, não executa pull, não altera arquivos versionados, não faz commit e não publica releases. O APK de debug, quando compilado, permanece somente no ambiente local.
 
