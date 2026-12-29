@@ -152,7 +152,7 @@ fun ExpressiveHomeScreen(
     var selectedPortPlatform by remember { mutableStateOf("Android") }
     var onlyFavorites by remember(initialFavoritesOnly) { mutableStateOf(initialFavoritesOnly) }
     var onlyInstalled by remember { mutableStateOf(false) }
-    var sortOption by remember { mutableStateOf(SortOption.RECENT) }
+    var sortOption by remember { mutableStateOf(SortOption.STARS) }
     var showSortMenu by remember { mutableStateOf(false) }
     var visibleLimit by remember(selectedCategory, selectedOs, selectedPortPlatform, onlyFavorites, onlyInstalled, sortOption) { mutableStateOf(40) }
 
@@ -171,7 +171,7 @@ fun ExpressiveHomeScreen(
         if (showPortFilters) listOf("Início") else {
             visibleCatalog.map { it.category.ifBlank { "Utilitários" } }.distinct()
                 .filterNot { it.equals("Ports & Jogos", ignoreCase = true) }
-                .sortedWith(compareBy<String> { if (it.equals("Apps modificados", ignoreCase = true)) 0 else 1 }.thenBy { it })
+                .sorted()
                 .let { listOf("Início") + it }
         }
     }
@@ -203,7 +203,7 @@ fun ExpressiveHomeScreen(
 
     val featured = remember(visibleCatalog) {
         visibleCatalog.filter { it.featured }
-            .sortedWith(compareByDescending<AppEntry> { it.category.equals("Apps modificados", ignoreCase = true) }.thenByDescending { it.stars })
+            .sortedByDescending { it.stars }
             .ifEmpty { visibleCatalog.take(5) }
             .take(5)
     }
