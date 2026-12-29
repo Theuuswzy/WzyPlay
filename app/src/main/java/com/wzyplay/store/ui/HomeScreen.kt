@@ -207,7 +207,14 @@ fun ExpressiveHomeScreen(
             .ifEmpty { visibleCatalog.take(5) }
             .take(5)
     }
-    val recommended = remember(visibleCatalog) { visibleCatalog.take(14) }
+    val recommended = remember(visibleCatalog, favorites, installed) {
+        SmartRecommendationEngine.recommend(
+            apps = visibleCatalog,
+            favorites = favorites,
+            installedPackages = installed.keys.map { it.lowercase() }.toSet(),
+            limit = 14,
+        )
+    }
     val catCounts = remember(visibleCatalog) {
         visibleCatalog.groupingBy { it.category.ifBlank { "Utilitários" } }
             .eachCount()
