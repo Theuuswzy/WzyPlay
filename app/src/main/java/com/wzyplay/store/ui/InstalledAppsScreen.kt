@@ -206,7 +206,7 @@ internal fun InstalledAppsScreen(
 
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                WzySectionHeading("Apps instalados", "${matched.size} encontrados")
+                WzySectionHeading("Apps instalados", "${matched.size} encontrados", modifier = Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (outdatedApps.isNotEmpty()) {
                         FilledTonalButton(
