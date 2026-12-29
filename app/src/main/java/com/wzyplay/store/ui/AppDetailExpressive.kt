@@ -96,6 +96,7 @@ fun WavyDownloadProgressBar(
     activeColor: Color = Color.White,
     trackColor: Color = Color.White.copy(alpha = 0.28f),
 ) {
+    val reducedMotion = LocalWzyReducedMotion.current
     val transition = rememberInfiniteTransition(label = "wavyProgress")
     val phase by transition.animateFloat(
         initialValue = 0f,
@@ -106,7 +107,6 @@ fun WavyDownloadProgressBar(
         ),
         label = "wavePhase",
     )
-    val reducedMotion = LocalWzyReducedMotion.current
     val clamped = progress.coerceIn(0f, 1f)
 
     Canvas(modifier = modifier.height(14.dp)) {
