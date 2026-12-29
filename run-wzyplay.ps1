@@ -22,6 +22,10 @@ function Invoke-Checked([string]$Command, [string[]]$Arguments) {
     }
 }
 
+if ($TestsOnly -and $SkipTests) {
+    throw "Use -TestsOnly sem -SkipTests, pois os dois parâmetros se contradizem."
+}
+
 if (-not (Test-Path $gradle)) {
     throw "gradlew.bat não encontrado. Execute este script na raiz do repositório WzyPlay."
 }
