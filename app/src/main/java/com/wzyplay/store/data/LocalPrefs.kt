@@ -320,7 +320,6 @@ class LocalPrefs(context: Context) {
         const val KEY_FONT_SCALE = "font_scale"
         const val KEY_CUSTOM_ACCENT = "custom_accent_argb"
         const val KEY_PERF_MODE = "perf_mode"
-        const val KEY_REDUCED_MOTION = "reduced_motion"
         const val KEY_ONBOARDING_DONE = "onboarding_done"
         const val KEY_INSTALLER_METHOD = "installer_method"
         const val KEY_GAME_BEST = "minigame_best"
