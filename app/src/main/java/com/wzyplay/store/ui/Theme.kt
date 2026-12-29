@@ -67,6 +67,8 @@ private fun accentColor(preset: AccentPreset, light: Boolean, customArgb: Int): 
     }
 }
 
+val LocalWzyReducedMotion = staticCompositionLocalOf { false }
+
 val LocalWzyPalette = staticCompositionLocalOf {
     WzyPalette(
         bg = Color(0xFF0D1117),
@@ -90,6 +92,7 @@ fun WzyPlayTheme(
     materialYou: Boolean = false,
     fontStyle: FontStylePreset = FontStylePreset.DEFAULT,
     fontScale: Float = 1.0f,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -196,12 +199,13 @@ fun WzyPlayTheme(
 
     CompositionLocalProvider(
         LocalWzyPalette provides p,
+        LocalWzyReducedMotion provides reducedMotion,
         LocalDensity provides customDensity,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = customTypo,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = if (reducedMotion) MotionScheme.standard() else MotionScheme.expressive(),
             content = content,
         )
     }
