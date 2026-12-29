@@ -65,7 +65,7 @@ fun DownloadsBottomSheet(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Downloads", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Central de downloads", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
                         "${activeDownloads.size} ativos • ${history.size} concluídos • $updatesCount atualizações",
                         color = p.muted,
@@ -86,7 +86,7 @@ fun DownloadsBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        "Nenhum download ativo no momento.",
+                        "Tudo tranquilo por aqui. Seus downloads e atualizações aparecerão nesta central.",
                         color = p.muted,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(18.dp),
@@ -98,6 +98,7 @@ fun DownloadsBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(activeDownloads, key = { "act_${it.appId}" }) { dl ->
+                        WzyReveal {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = p.surfaceHigh,
@@ -121,9 +122,11 @@ fun DownloadsBottomSheet(
                                 )
                             }
                         }
+                        }
                     }
 
                     items(history.take(10), key = { "hist_${it.appId}_${it.timestampMs}" }) { rec ->
+                        WzyReveal {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = p.surfaceHigh,
@@ -144,6 +147,7 @@ fun DownloadsBottomSheet(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
