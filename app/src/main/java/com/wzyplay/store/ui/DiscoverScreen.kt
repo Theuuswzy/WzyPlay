@@ -188,7 +188,7 @@ internal fun DiscoverScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    WzySectionHeading("Descoberta ao vivo", "Projetos públicos encontrados no GitHub")
+                    WzySectionHeading("Descoberta ao vivo", "Projetos públicos encontrados no GitHub", modifier = Modifier.weight(1f))
                     if (loading) CircularProgressIndicator(color = p.primary, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 }
             }
